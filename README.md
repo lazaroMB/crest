@@ -13,7 +13,7 @@ every number comes from an engine, and three commands take a problem from resear
 ![Rust](https://img.shields.io/badge/rust-1.99%2B-orange?logo=rust)
 ![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey)
 ![Models](https://img.shields.io/badge/models-Claude%20%7C%20OpenCode-8a63d2)
-![Release](https://img.shields.io/badge/release-v0.20.0-d9604a)
+![Release](https://img.shields.io/badge/release-v0.21.0-d9604a)
 ![Status](https://img.shields.io/badge/status-work%20in%20progress-yellow)
 
 <img src="assets/screenshots/hero.png" alt="crest finding a bug, fixing it, running the tests and charting their timings" width="900">
@@ -63,7 +63,7 @@ You can also download `crest-<version>-x86_64-pc-windows-msvc-setup.exe` from th
 curl -fsSL https://raw.githubusercontent.com/lazaroMB/crest/main/scripts/install.sh | sh
 ```
 
-It downloads the [latest release](https://github.com/lazaroMB/crest/releases/latest), checks its checksum and installs crest as an app: in the app menu on Linux (GNOME, KDE and other XDG desktops), in `~/Applications` on macOS (Launchpad, Spotlight, Dock), plus the `crest` command in `~/.local/bin`. `sh -s -- --version v0.20.0` picks a release, `--uninstall` removes it. The release tarballs carry the same script: extract one and run `./install.sh`.
+It downloads the [latest release](https://github.com/lazaroMB/crest/releases/latest), checks its checksum and installs crest as an app: in the app menu on Linux (GNOME, KDE and other XDG desktops), in `~/Applications` on macOS (Launchpad, Spotlight, Dock), plus the `crest` command in `~/.local/bin`. `sh -s -- --version v0.21.0` picks a release, `--uninstall` removes it. The release tarballs carry the same script: extract one and run `./install.sh`.
 
 Opened from the app menu or the Dock, crest gets the environment of your login shell (`~/.zprofile`, `~/.profile`), not the one of `~/.zshrc`: keep the API key in the keyring (below).
 
@@ -105,15 +105,15 @@ crest --headless --research "add() returns the difference for negative numbers"
 
 Opening crest again in the same directory resumes the last chat of that project; the sidebar opens any other, and `crest --new` starts a fresh one. Every flag is in [the command line](docs/usage.md#command-line).
 
-## New in v0.20.0
+## New in v0.21.0
 
-What changed since v0.19.0, each with its section below:
+What changed since v0.20.0, each with its section below:
 
-- crest follows your project's **`AGENTS.md`, `CLAUDE.md` and `CLAUDE.local.md`**, your own `~/.claude/CLAUDE.md`, `@path` imports and the files of subdirectories, live as you edit them and kept through compaction; **`/init`** writes a first `AGENTS.md` → [Your AGENTS.md, rules and skills, as they are](#your-agentsmd-rules-and-skills-as-they-are).
-- Claude Code's **rules** (`.claude/rules/`, always or by `paths` globs) and **skills and custom commands** (`.claude/skills/`, `.claude/commands/`), loaded by the model with the `skill` tool or run by you as `/name` → [Your AGENTS.md, rules and skills, as they are](#your-agentsmd-rules-and-skills-as-they-are).
-- **Background agents**: `& <job>` or `/agent` sends work to a subagent while you keep chatting, its block follows what it does and its report reaches the main agent; `/agents` lists and stops them → [Your AGENTS.md, rules and skills, as they are](#your-agentsmd-rules-and-skills-as-they-are).
+- **Chat documents**: each chat keeps markdown documents in a **doc panel** beside the conversation, with a live page editor, a source view, a toolbar with tables and images, and a **Mermaid diagram editor** with templates → [Documents beside the chat](#documents-beside-the-chat).
+- **Add to doc** from any block's bar (text, tables, charts as pictures, diagrams, diffs), from a reply or a text selection; the agent reads and edits documents with its `doc_*` tools, and `/doc` drives the panel from the prompt → [Documents beside the chat](#documents-beside-the-chat).
+- **Export** a document to Markdown, to HTML with its diagrams inline, or to PDF → [Documents beside the chat](#documents-beside-the-chat).
 
-**Contents**: [Why crest](#why-crest) · [Your chats and your projects](#your-chats-and-your-projects) · [Your AGENTS.md, rules and skills](#your-agentsmd-rules-and-skills-as-they-are) · [A timeline, not a transcript](#a-timeline-not-a-transcript) · [Blocks for technical work](#blocks-for-technical-work) · [Numbers you can verify](#numbers-you-can-verify) · [From a problem to a Spec to commits](#from-a-problem-to-a-spec-to-commits) · [You approve every change](#you-approve-every-change) · [Open anything](#open-anything) · [Smart routing, smaller bills](#smart-routing-smaller-bills) · [Connect any MCP server](#connect-any-mcp-server) · [Make it yours](#make-it-yours) · [Claude and OpenCode](#claude-and-opencode) · [Everything in one place](#everything-in-one-place) · [Documentation](#documentation) · [Built with](#built-with) · [Vision and roadmap](#vision-and-roadmap) · [Status and license](#status-and-license)
+**Contents**: [Why crest](#why-crest) · [Your chats and your projects](#your-chats-and-your-projects) · [Your AGENTS.md, rules and skills](#your-agentsmd-rules-and-skills-as-they-are) · [Documents beside the chat](#documents-beside-the-chat) · [A timeline, not a transcript](#a-timeline-not-a-transcript) · [Blocks for technical work](#blocks-for-technical-work) · [Numbers you can verify](#numbers-you-can-verify) · [From a problem to a Spec to commits](#from-a-problem-to-a-spec-to-commits) · [You approve every change](#you-approve-every-change) · [Open anything](#open-anything) · [Smart routing, smaller bills](#smart-routing-smaller-bills) · [Connect any MCP server](#connect-any-mcp-server) · [Make it yours](#make-it-yours) · [Claude and OpenCode](#claude-and-opencode) · [Everything in one place](#everything-in-one-place) · [Documentation](#documentation) · [Built with](#built-with) · [Vision and roadmap](#vision-and-roadmap) · [Status and license](#status-and-license)
 
 ## Why crest
 
@@ -139,6 +139,12 @@ crest reads the instructions your project already keeps for agents: `AGENTS.md`,
 Claude Code's rules and skills work too. A rule in `.claude/rules/` applies everywhere, or only to the files its `paths` globs match. A skill in `.claude/skills/<name>/SKILL.md` (or a custom command in `.claude/commands/`) is loaded by the model when a request matches its description, or run by you as `/name [arguments]`. Skills keep their `$ARGUMENTS`, their `` !`command` `` lines (checked like any command), their `allowed-tools`, their `model` and `context: fork`. [Rules](docs/usage.md#rules-clauderules) · [Skills](docs/usage.md#skills-and-custom-commands-claudeskills-claudecommands).
 
 Send work to a background agent with `& <what to do>` (or `/agent`) and keep chatting: its block follows what it does, and its report reaches the main agent when it ends. The model can do the same with `task` and forked skills. [Background agents](docs/usage.md#background-agents-agent-and-).
+
+## Documents beside the chat
+
+Each chat can keep documents: plain `.md` files in `.crest/docs/<chat>/` under the project's first directory (or crest's data directory for a Wild Chat), with their images in an `assets/` folder beside them. `/doc` opens the chat's document, or creates one, in a panel beside the conversation: a live page you write on directly, a source view, a toolbar for headings, lists, tables and images, a switcher between the chat's documents and a split that remembers its width. Edits are saved a moment after you stop typing. A Mermaid block opens a diagram editor with templates, zoom and in-place saves.
+
+Every block you can keep has **Add to doc** on its bar: text, tables, charts (as pictures), diagrams, diffs and prompts, and so do replies and a text selection, which asks which document to use. The agent works on the same files with `doc_list`, `doc_read`, `doc_write` and `doc_edit`, and `/doc use` references a document in your next message. `/doc export md|html|pdf|copy` writes Markdown, HTML with the diagrams as inline SVG, or a PDF through the print dialog. Every panel control has an action name you can bind in `keymap.toml`.
 
 ## A timeline, not a transcript
 
