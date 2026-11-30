@@ -78,8 +78,7 @@ make install    # the same app install, from your build (make uninstall removes 
 Then open crest and give it an Anthropic or an OpenCode key: without one the window asks for it (or run `/login`; see [Claude and OpenCode](#claude-and-opencode)). The key is stored in the system keyring (GNOME Keyring, KWallet, the macOS Keychain or the Windows Credential Manager). From a terminal you can also store it yourself or use the environment:
 
 ```bash
-secret-tool store --label="crest" service crest username ANTHROPIC_API_KEY   # Linux (OPENCODE_API_KEY likewise)
-security add-generic-password -s crest -a ANTHROPIC_API_KEY -w               # macOS
+crest secret set ANTHROPIC_API_KEY   # asks for the key without showing it (OPENCODE_API_KEY likewise)
 # or: export ANTHROPIC_API_KEY=sk-ant-...   (opened from the app menu, crest only sees it in ~/.profile or ~/.zprofile)
 ```
 

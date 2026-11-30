@@ -12,7 +12,6 @@ application.workspace = true
 async-trait.workspace = true
 domain.workspace = true
 dunce.workspace = true
-keyring.workspace = true
 mlua.workspace = true
 platform.workspace = true
 reqwest.workspace = true

@@ -121,14 +121,11 @@ impl ApiKey {
         {
             return Ok(key);
         }
-        let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER).map_err(|err| {
-            tracing::debug!(error = %err, "keyring unavailable");
-            auth_error()
-        })?;
-        match entry.get_password() {
-            Ok(key) => Self::from(key, KeySource::Keyring),
+        match platform::secrets::get(KEYRING_USER) {
+            Ok(Some(key)) => Self::from(key, KeySource::Keyring),
+            Ok(None) => Err(auth_error()),
             Err(err) => {
-                tracing::debug!(error = %err, "no API key in the keyring");
+                tracing::debug!(error = %err, "keyring unavailable");
                 Err(auth_error())
             }
         }

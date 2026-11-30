@@ -11,9 +11,9 @@ use std::time::Duration;
 
 use application::usecases::cancel::CancelToken;
 use clap::Parser;
-use crest::args::{Args, HeadlessRun};
+use crest::args::{Args, Command, HeadlessRun};
 use crest::telemetry::Telemetry;
-use crest::{gui, headless};
+use crest::{gui, headless, secret};
 
 fn main() -> ExitCode {
     // Opened from the Dock or Launchpad, crest.app restarts through the
@@ -23,6 +23,9 @@ fn main() -> ExitCode {
     let _ = platform::console::attach_parent_console();
     let _ = platform::console::enable_ansi();
     let args = Args::parse();
+    if let Some(Command::Secret { action }) = &args.command {
+        return ExitCode::from(secret::run(action));
+    }
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()

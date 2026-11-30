@@ -13,7 +13,6 @@ application-core.workspace = true
 async-trait.workspace = true
 domain.workspace = true
 futures.workspace = true
-keyring.workspace = true
 platform.workspace = true
 reqwest.workspace = true
 serde.workspace = true

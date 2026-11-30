@@ -26,6 +26,7 @@ pub mod plugin_trust;
 pub mod preferences;
 pub mod research;
 pub mod root;
+pub mod secret;
 pub mod skills;
 pub mod startup;
 pub mod telemetry;

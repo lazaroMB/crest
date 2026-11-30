@@ -16,6 +16,10 @@
 #   login shell's environment itself; Resources/crest.icns built with
 #   iconutil from the hicolor PNGs when iconutil exists). With --sign,
 #   scripts/sign-macos.sh signs, notarizes and staples it before the tar.
+#   Without --sign, a CREST_CODESIGN_IDENTITY signs it with that identity
+#   of your keychain (scripts/sign-dev.sh), not notarized: the Keychain
+#   then knows your own builds as one program and stops asking for the
+#   password after every rebuild.
 #
 # Compatible with Bash 3.2 (macOS).
 
@@ -129,6 +133,8 @@ case "$target" in
         fi
         if [ "$sign" = 1 ]; then
             bash scripts/sign-macos.sh "$staging/$name/crest.app"
+        elif [ -n "${CREST_CODESIGN_IDENTITY:-}" ]; then
+            bash scripts/sign-dev.sh "$staging/$name/crest.app" >&2
         fi
         ;;
     *)

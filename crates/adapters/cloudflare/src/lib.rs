@@ -16,7 +16,6 @@ use application_core::decide::DecisionOptions;
 use application_core::ports::decision::{DecisionError, DecisionPort};
 use async_trait::async_trait;
 use domain::decision::{Answer, DecisionRequest, DecisionResponse, Question};
-use platform::KEYRING_SERVICE;
 use serde_json::{Map, Value, json};
 
 /// Cloudflare's API.
@@ -39,12 +38,9 @@ pub fn secret_from_env_or_keyring(name: &str) -> Option<String> {
     {
         return Some(value.trim().to_owned());
     }
-    keyring::Entry::new(KEYRING_SERVICE, name)
-        .inspect_err(|err| tracing::debug!(error = %err, "keyring unavailable"))
+    platform::secrets::get(name)
+        .inspect_err(|err| tracing::debug!(error = %err, name, "keyring unavailable"))
         .ok()?
-        .get_password()
-        .inspect_err(|err| tracing::debug!(error = %err, name, "not in the keyring"))
-        .ok()
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
 }

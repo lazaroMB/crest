@@ -122,6 +122,15 @@ docs/                   user and developer guides
 | `make sweep` | `cargo sweep --installed` then `cargo sweep --time 14` (`SWEEP_DAYS`): drops what the installed toolchain did not build and the artifacts no build has used in two weeks. Needs `cargo install cargo-sweep`. |
 | `make tidy` | What `make check` ends with: `make sweep` when cargo-sweep is installed; otherwise `cargo clean` once `target/` passes `TARGET_MAX_GB` (60), and nothing below that. |
 
+### The macOS Keychain and your own builds
+
+The Keychain remembers which program may read an entry by its code signature. `cargo run`, `make run` and `make install` do not sign what they build, so after every rebuild macOS sees a new program and asks for the login password again, once for each secret crest reads. Two ways out:
+
+- **Sign your builds.** Set `CREST_CODESIGN_IDENTITY` to a code-signing identity of your keychain (`security find-identity -v -p codesigning` lists them). `make run` and `make run-headless` then sign `target/debug/crest` before starting it, and `make install` signs `crest.app` (`scripts/sign-dev.sh`, with the identifier `mx.twocrest.crest` and no notarization). Answer **Always Allow** once and later builds are not asked again. With the Developer ID of the releases, your build is also the same program as the installed crest.app. This has not been tried on a Mac yet.
+- **Leave the keyring out.** `CREST_KEYRING=off` never touches it: export the keys you need (`ANTHROPIC_API_KEY`...) instead.
+
+`make test` sets `CREST_KEYRING=off` itself, because the tests that start the whole app would otherwise read your real keys and every test binary would ask. Do the same when you call `cargo test` directly: `CREST_KEYRING=off cargo test -p crest`.
+
 ### Build times and disk
 
 GPUI makes `target/` big and links slow, so the workspace trims both:

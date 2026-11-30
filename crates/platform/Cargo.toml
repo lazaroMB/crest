@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 dirs.workspace = true
+keyring.workspace = true
 tracing.workspace = true
 
 [target.'cfg(windows)'.dependencies]

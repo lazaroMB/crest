@@ -50,15 +50,18 @@ lint: ## Strict clippy over the whole workspace (-D warnings)
 
 # Uses cargo-nextest when installed (faster); nextest does not run
 # doctests, so in that case they run separately with `cargo test --doc`.
+# CREST_KEYRING=off: the tests that start the whole app would read your
+# real keys, and on macOS every unsigned test binary asks for the login
+# password for each of them.
 NEXTEST := $(shell command -v cargo-nextest 2>/dev/null)
 
 .PHONY: test
 test: ## Offline tests (uses cargo-nextest when installed)
 ifneq ($(NEXTEST),)
-	$(CARGO) nextest run --workspace --no-tests=pass
-	$(CARGO) test --workspace --doc
+	CREST_KEYRING=off $(CARGO) nextest run --workspace --no-tests=pass
+	CREST_KEYRING=off $(CARGO) test --workspace --doc
 else
-	$(CARGO) test --workspace
+	CREST_KEYRING=off $(CARGO) test --workspace
 endif
 
 # Tests against the real API are marked #[ignore] and their name contains
@@ -103,9 +106,19 @@ check: fmt-check lint test arch test-arch test-deps test-install tidy ## What mu
 .PHONY: ci
 ci: doctor check ## doctor + check
 
+# With CREST_CODESIGN_IDENTITY (macOS), `run` and `run-headless` sign the
+# debug binary before starting it (scripts/sign-dev.sh), so the Keychain
+# keeps trusting it across rebuilds; `install` signs crest.app the same way
+# (scripts/package.sh).
+ifneq ($(strip $(CREST_CODESIGN_IDENTITY)),)
+RUN = $(CARGO) build -p $(PACKAGE) && $(BASH) $(SCRIPTS)/sign-dev.sh target/debug/$(BIN) && target/debug/$(BIN)
+else
+RUN = $(CARGO) run -p $(PACKAGE) --
+endif
+
 .PHONY: run
 run: ## Open the app on a directory (WORKSPACE=<dir>, default .)
-	$(CARGO) run -p $(PACKAGE) -- $(WORKSPACE)
+	$(RUN) $(WORKSPACE)
 
 .PHONY: run-headless
 run-headless: ## Run a prompt without the UI (PROMPT="..." required, WORKSPACE=<dir>)
@@ -113,7 +126,7 @@ ifeq ($(strip $(PROMPT)),)
 	@echo 'error: PROMPT is missing. Usage: make run-headless PROMPT="..." [WORKSPACE=<dir>]' >&2
 	@exit 2
 else
-	$(CARGO) run -p $(PACKAGE) -- --headless "$(PROMPT)" --workspace $(WORKSPACE)
+	$(RUN) --headless "$(PROMPT)" --workspace $(WORKSPACE)
 endif
 
 .PHONY: package
