@@ -90,7 +90,7 @@ Requirements, every `make` target and the repository layout are in [docs/develop
 
 ```bash
 crest ~/src/my-project     # open a workspace
-crest                      # or pick a recent project (crest --pick always asks)
+crest                      # or start in a chat with no directory (crest --pick asks for a project)
 crest --mode plan --model opus .                 # start read-only, on Opus
 crest --headless "find where the config is parsed and explain it" --workspace .
 crest --headless --research "add() returns the difference for negative numbers"

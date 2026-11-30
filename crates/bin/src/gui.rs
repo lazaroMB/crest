@@ -2033,8 +2033,8 @@ pub fn workspace_label(workspace: &std::path::Path) -> String {
     )
 }
 
-/// `crest [DIR]`: opens the window over the workspace, or in the project
-/// picker without one (or with `--pick`). Returns the exit code: 0, 1 when
+/// `crest [DIR]`: opens the window over the workspace, or in a new chat
+/// with no directory without one; `--pick` opens the project picker. Returns the exit code: 0, 1 when
 /// the window cannot open, 2 for configuration errors.
 #[must_use]
 pub fn run(args: &Args, handle: &Handle) -> u8 {
@@ -2043,14 +2043,15 @@ pub fn run(args: &Args, handle: &Handle) -> u8 {
         Overrides::default(),
         handle.clone(),
     ));
-    // The window opens before the project: only the global config sets it.
+    // The window opens before any project: only the global config sets it.
     let (global, global_warnings) = crate::startup::global_config(handle);
     let (window, window_warning) = crate::startup::window(&global.options);
     for warning in global_warnings.iter().chain(&window_warning) {
         eprintln!("warning: {warning}");
     }
     if args.wants_picker() {
-        // No project yet: the theme of the global config (or `/theme`).
+        // `--pick`, no project yet: the theme of the global config (or
+        // `/theme`).
         let global_init = platform::dirs::config_dir().map(|dir| dir.join("init.lua"));
         let (catalog, _) = crate::startup::theme_catalog(global_init.as_deref(), &global.themes);
         let picked = crate::preferences::default_path()
@@ -2066,13 +2067,8 @@ pub fn run(args: &Args, handle: &Handle) -> u8 {
             Workbench::new_picker(launcher, window, cx)
         }));
     }
-    let config = match Config::from_args(args) {
-        Ok(config) => config,
-        Err(err) => {
-            eprintln!("error: {err:#}");
-            return 2;
-        }
-    };
+    // The workspace given, or a new chat with no directory.
+    let config = Config::for_window(args);
     let parts = match session_parts(&config, Overrides::default(), handle) {
         Ok(parts) => parts,
         Err(err) => {

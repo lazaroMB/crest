@@ -7,7 +7,7 @@ This guide covers the window, the command line, headless mode, sessions and MCP 
 ```bash
 crest ~/src/proyecto  # workspace = ~/src/proyecto (or --workspace ~/src/proyecto)
 crest .               # workspace = current directory
-crest                 # no project yet: the project picker (also --pick)
+crest                 # no project: a new chat with no directory (--pick: the project picker)
 ```
 
 The window opens full screen (maximized on Windows); `app.opt.window` in the global `init.lua` makes it open maximized or as a window of a given size ([themes.md](themes.md#window-mode)), and `F11` (`Ctrl+Cmd+F` on macOS; action `window.fullscreen`) toggles full screen at any time. On X11 it opens as a normal window and requests full screen (or maximized) after the first frame; if the compositor refuses, it stays centered at 1280×800 (or the size you set). The title is `crest — <directory>`. The colors come from a **theme**: TwoCrest (the palette of [twocrest.mx](https://twocrest.mx): ink, paper, a coral accent and amber) dark by default, TwoCrest light, or any theme in the `themes/` folder of your config, such as the Neovim favourites the installers put there. `/theme` previews them as you move through the list and saves your pick; `app.opt.theme` fixes one ([themes.md](themes.md)). The window uses a single monospace font: JetBrains Mono if installed, otherwise the system monospace font. An empty session shows the TwoCrest mark and the keys to start with.
@@ -560,7 +560,7 @@ When a change adds, removes or moves a chat's directories (a move, a new project
 
 ### Opening a project
 
-Without a directory (`crest`, or the desktop launcher), or with `--pick`, the window opens in the **project picker**:
+Without a directory (`crest`, or the desktop launcher) the window opens in a **new chat with no directory**, ready to type: a [Wild Chat](#sessions-and-resuming), which answers without file tools. It is saved with its first turn, so starting crest leaves no empty chats behind. To work on code, open a project from there: `/project` (or `Ctrl+G W`) shows the **project picker**, and so does starting with `crest --pick`:
 
 - The path field on top lists the directory it names, starting at the current one. Typing filters it: `~/src/` lists `~/src`, `~/src/cr` keeps the entries that match `cr` (`~` is your home). Hidden directories show once the filter starts with a dot.
 - **Recent** projects (the workspaces with saved sessions, newest first) come first while there is no filter; one that no longer exists is shown greyed out and does not open.
@@ -587,8 +587,8 @@ crest [OPTIONS] [DIR]
 
 | Flag | Value | What it does |
 | --- | --- | --- |
-| `[DIR]` | directory | Workspace to open. Without it the window opens the [project picker](#opening-a-project); headless runs use the current directory. |
-| `--pick` | — | Opens the window in the project picker. Cannot be combined with `[DIR]`, `--workspace` or `--headless`. |
+| `[DIR]` | directory | Workspace to open. Without it the window opens a new chat with no directory (see [opening a project](#opening-a-project)); headless runs use the current directory. |
+| `--pick` | — | Opens the window in the project picker instead of a chat. Cannot be combined with `[DIR]`, `--workspace` or `--headless`. |
 | `--workspace <DIR>` | directory | Same as `[DIR]`. The two cannot be combined. |
 | `--headless [<PROMPT>]` | text | Runs one turn with that prompt in the terminal, without a window. Without a prompt, it goes with `--implement`, `--research` or `--simulate`. |
 | `--implement <RUTA>` | Spec or `plan.json` | In headless mode, runs the implementation workflow. Requires `--headless` and cannot be combined with `--research`. |
@@ -609,7 +609,8 @@ Examples:
 
 ```bash
 crest .                                      # window on the current directory, resumes the last session
-crest                                        # window in the project picker
+crest                                        # window on a new chat with no directory
+crest --pick                                 # window in the project picker
 crest --new ~/src/api                        # window, new session
 crest --mode plan --model opus .             # read-only, with Opus on every turn
 crest --headless "explain what src/main.rs does" --workspace ~/src/api
@@ -797,7 +798,7 @@ A subagent can work in the background while you keep chatting with the main agen
 ## Sessions and resuming
 
 - Each session (the history sent to the model, the timeline and the "always" rules) is saved in SQLite (`~/.local/share/crest/sessions.db`) **after every turn**.
-- **Window**: on startup it resumes the **workspace's last session** (identified by the directory's canonical path). It redraws its timeline and shows "previous session resumed (N turns); `crest --new` starts a new one". With `--new` it starts blank, and `/clear` does the same without closing.
+- **Window**: opened on a directory, it resumes the **workspace's last session** (identified by the directory's canonical path); opened without one, it starts a new chat with no directory. It redraws its timeline and shows "previous session resumed (N turns); `crest --new` starts a new one". With `--new` it starts blank, and `/clear` does the same without closing.
 - **Headless**: each run is a new session unless you pass `--continue`, which picks up the workspace's last session (the same one the window would open).
 - Old sessions are never deleted. The **chats sidebar** at the left of the window lists the projects and their saved chats: a click (or `Enter` with the sidebar focused, `Ctrl+Tab` until it has the focus) opens one, `Ctrl+G n` / `Ctrl+G b` go to the next or previous chat of the same group (a project, or the chats in none), `Ctrl+G c` starts a new one where the open chat is, a right-click or the `...` of a row (or `m`, `F2`, `Delete`, `Ctrl+G ,`, `Ctrl+G x`) opens its [menu](#chat-and-project-menus), where you rename, pin, move, branch, archive or delete one (in the name field `Enter` saves, as does leaving the field or clicking elsewhere after a change, and `Esc` cancels; the list shows the new name at once, even when a turn of that chat is still running and the save waits for it), and `Ctrl+G s` cycles the sidebar through three widths. It opens **hidden**: only the Crest mark shows, top left, and the conversation uses the whole window below it. Hovering the mark (or moving the focus onto it) shows the strip's rows as a bar that floats over the conversation (nothing moves); leaving hides them again. Clicking the mark opens the **full** sidebar (240 px: new chat, a **Search** field that filters chats by title, then the **projects** with their chats and, under **Wild Chats**, the chats that are in no project), and the mark there hides it. A project row shows its name, `N dirs` when it has more than one directory, and a `+` that starts a chat in that project (in its first directory, with all of its directories as the chat's workspace); the **New chat** button of the sidebar and the strip starts a chat in no project and with no directory. A chat opened in a directory (`crest DIR`, or the project picker) joins the project of that directory, which is made the first time and named after it; chats saved before projects existed are put in theirs when they open. The **strip** (48 px) keeps the mark, new chat, search, the projects button and one initial per project; hovering an initial shows the project's name, and clicking it opens that project's newest chat. The prompt and the status bar always span the whole window under the sidebar.
 - The accumulated cost is not saved: a resumed session starts at `$0.00`.

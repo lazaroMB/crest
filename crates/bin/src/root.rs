@@ -124,6 +124,16 @@ impl Config {
         Ok(Self::for_workspace(args, workspace))
     }
 
+    /// The config the window starts with: the workspace of `args`, or a
+    /// new chat with no directory when it names none.
+    #[must_use]
+    pub fn for_window(args: &Args) -> Self {
+        match args.workspace_dir() {
+            Some(dir) => Self::for_workspace(args, dir.clone()),
+            None => Self::standalone(args),
+        }
+    }
+
     /// The config of `args` over the workspace `workspace` (a project
     /// chosen in the picker).
     #[must_use]
@@ -1148,5 +1158,19 @@ mod tests {
         assert!(config.session_id.is_none());
         let headless = Config::from_args(&Args::parse_from(["crest", "--headless", "x"])).unwrap();
         assert!(!headless.resume);
+    }
+
+    #[test]
+    fn the_window_starts_in_a_new_chat_with_no_directory_unless_one_is_given() {
+        use clap::Parser;
+        let bare = Config::for_window(&Args::parse_from(["crest"]));
+        assert!(bare.is_standalone());
+        assert!(!bare.resume, "a new chat on every start");
+        let project = Config::for_window(&Args::parse_from(["crest", "/p"]));
+        assert_eq!(project.workspace, PathBuf::from("/p"));
+        assert!(project.resume, "a project resumes its last chat");
+        let flag = Config::for_window(&Args::parse_from(["crest", "--workspace", "/w", "--new"]));
+        assert_eq!(flag.workspace, PathBuf::from("/w"));
+        assert!(!flag.resume);
     }
 }

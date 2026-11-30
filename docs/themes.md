@@ -382,7 +382,7 @@ app.opt.window = { width = 1440, height = 900 }  -- a size alone means windowed
 
 The size, at least 400 pixels each way, is the windowed size: full screen and maximized windows return to it. `F11` toggles full screen at any time.
 
-It is read **from the global config only**, including before the project picker opens: the window exists before any project, and a cloned repository should not change it. In a workspace `.crest/init.lua` it is ignored with a notice. A malformed value is a warning, and the default is used.
+It is read **from the global config only**, including in the project picker and in a chat with no directory: the window exists before any project, and a cloned repository should not change it. In a workspace `.crest/init.lua` it is ignored with a notice. A malformed value is a warning, and the default is used.
 
 By platform:
 
