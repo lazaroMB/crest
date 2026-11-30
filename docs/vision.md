@@ -12,7 +12,7 @@ crest is the workspace where a coding agent **shows its work, verifies it, and l
 4. **Open and portable.** crest reads the `AGENTS.md` and `CLAUDE.md` your project already has, talks to any model provider (cloud or local), and is free software. Leaving costs nothing.
 5. **Programmable.** Tools, commands, hooks, blocks, modals and whole **pipelines** are Lua, in a sandbox, with capabilities you approve.
 
-## Where we are (v0.22)
+## Where we are (v0.23)
 
 - A native GPUI window: a timeline of rich blocks, a prompt with history and a `+` menu for its mode (chat, research, deep research), a status bar with model, permission mode, cost and git, an information mark that keeps the errors and warnings, and a rail of the questions asked. A welcome tour on the first start (`/tour`).
 - Your work organised: a sidebar in three widths (hidden, a strip of marks, the full list) with projects that span several directories, their chats pinned, renamed, moved, archived or branched from a point of a conversation, and Wild Chats with no directory at all.

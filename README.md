@@ -13,7 +13,7 @@ every number comes from an engine, and three commands take a problem from resear
 ![Rust](https://img.shields.io/badge/rust-1.99%2B-orange?logo=rust)
 ![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey)
 ![Models](https://img.shields.io/badge/models-Claude%20%7C%20OpenCode-8a63d2)
-![Release](https://img.shields.io/badge/release-v0.22.0-d9604a)
+![Release](https://img.shields.io/badge/release-v0.23.0-d9604a)
 ![Status](https://img.shields.io/badge/status-work%20in%20progress-yellow)
 
 <img src="assets/screenshots/hero.png" alt="crest finding a bug, fixing it, running the tests and charting their timings" width="900">
@@ -63,7 +63,7 @@ You can also download `crest-<version>-x86_64-pc-windows-msvc-setup.exe` from th
 curl -fsSL https://raw.githubusercontent.com/lazaroMB/crest/main/scripts/install.sh | sh
 ```
 
-It downloads the [latest release](https://github.com/lazaroMB/crest/releases/latest), checks its checksum and installs crest as an app: in the app menu on Linux (GNOME, KDE and other XDG desktops), in `~/Applications` on macOS (Launchpad, Spotlight, Dock), plus the `crest` command in `~/.local/bin`. `sh -s -- --version v0.22.0` picks a release, `--uninstall` removes it. The release tarballs carry the same script: extract one and run `./install.sh`.
+It downloads the [latest release](https://github.com/lazaroMB/crest/releases/latest), checks its checksum and installs crest as an app: in the app menu on Linux (GNOME, KDE and other XDG desktops), in `~/Applications` on macOS (Launchpad, Spotlight, Dock), plus the `crest` command in `~/.local/bin`. `sh -s -- --version v0.23.0` picks a release, `--uninstall` removes it. The release tarballs carry the same script: extract one and run `./install.sh`.
 
 Opened from the app menu or the Dock, crest gets the environment of your login shell (`~/.zprofile`, `~/.profile`), not the one of `~/.zshrc`: store the API key with `/login` (below).
 
@@ -104,13 +104,13 @@ crest --headless --research "add() returns the difference for negative numbers"
 
 Opening crest again in the same directory resumes the last chat of that project; the sidebar opens any other, and `crest --new` starts a fresh one. Every flag is in [the command line](docs/usage.md#command-line).
 
-## New in v0.22.0
+## New in v0.23.0
 
-What changed since v0.21.0, each with its section below:
+What changed since v0.22.0, each with its section below:
 
-- **Start typing right away**: `crest` without a directory opens a new Wild Chat instead of the project picker; `/project` (or `crest --pick`) opens a project when you want one → [Your chats and your projects](#your-chats-and-your-projects).
-- **A key dialog like the welcome tour**, with a **Save key** button, and **Log out** in the prompt's `+` menu → [Claude and OpenCode](#claude-and-opencode).
-- **Fewer password dialogs on macOS**: each key is read from the system keyring once per run, and `crest secret set` stores keys from crest itself, so the Keychain trusts it → [Claude and OpenCode](#claude-and-opencode) · [configuration](docs/configuration.md#model-providers-and-api-keys).
+- **No password dialogs**: API keys, plugin secrets and MCP tokens live in one encrypted file whose key is derived from your machine, not in the system keyring; nothing is stored in the clear and your own builds read it without a signature → [Claude and OpenCode](#claude-and-opencode) · [the secrets file](docs/configuration.md#the-secrets-file).
+- **Coming from v0.22**: the keys in the system keyring are no longer read; run `/login` once (and `/mcp login <name>` for OAuth servers) → [the secrets file](docs/configuration.md#the-secrets-file).
+- **`/logout` finishes the job**: it deletes every account it can and reports the one that failed, instead of stopping there → [Claude and OpenCode](#claude-and-opencode).
 
 **Contents**: [Why crest](#why-crest) · [Your chats and your projects](#your-chats-and-your-projects) · [Your AGENTS.md, rules and skills](#your-agentsmd-rules-and-skills-as-they-are) · [Documents beside the chat](#documents-beside-the-chat) · [A timeline, not a transcript](#a-timeline-not-a-transcript) · [Blocks for technical work](#blocks-for-technical-work) · [Numbers you can verify](#numbers-you-can-verify) · [From a problem to a Spec to commits](#from-a-problem-to-a-spec-to-commits) · [You approve every change](#you-approve-every-change) · [Open anything](#open-anything) · [Smart routing, smaller bills](#smart-routing-smaller-bills) · [Connect any MCP server](#connect-any-mcp-server) · [Make it yours](#make-it-yours) · [Claude and OpenCode](#claude-and-opencode) · [Everything in one place](#everything-in-one-place) · [Documentation](#documentation) · [Built with](#built-with) · [Vision and roadmap](#vision-and-roadmap) · [Status and license](#status-and-license)
 
