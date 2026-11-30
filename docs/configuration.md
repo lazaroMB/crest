@@ -84,21 +84,22 @@ crest looks for each key in this order:
 
 Keys **never** go in `init.lua`, and they do not appear in logs or traces.
 
-To store one in the keyring:
+Each keyring entry is read once while crest runs, so the system asks for access to an entry at most once per run (macOS asks for the login password when crest is not yet trusted for it; **Always Allow** keeps the answer). A key changed outside crest is seen after a restart; `/login` and `/logout` take effect at once.
+
+To store one in the keyring from a terminal, on any system:
 
 ```bash
-# Linux (libsecret / GNOME Keyring, KWallet via Secret Service)
-secret-tool store --label="crest" service crest username ANTHROPIC_API_KEY
-secret-tool store --label="crest" service crest username OPENCODE_API_KEY
-
-# macOS (Keychain)
-security add-generic-password -s crest -a ANTHROPIC_API_KEY -w
-
-# Windows (Credential Manager, a generic credential): use /login, or
-cmdkey /generic:ANTHROPIC_API_KEY.crest /user:ANTHROPIC_API_KEY /pass
+crest secret set ANTHROPIC_API_KEY      # asks for the key without showing it
+crest secret set OPENCODE_API_KEY < key.txt   # or reads it from stdin
+crest secret list                       # which of crest's keys are stored (never their values)
+crest secret delete OPENCODE_API_KEY
 ```
 
-> The commands above are each system's standard tools. crest only reads the `crest` / `<KEY NAME>` entries through `keyring`, and that read has not been tested in this environment against a real keyring.
+`crest secret` takes `ANTHROPIC_API_KEY`, `OPENCODE_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BRAVE_API_KEY` and `plugin:<plugin>:<name>`.
+
+Each system's own tool writes the same entries (Linux: `secret-tool store --label="crest" service crest username ANTHROPIC_API_KEY`; Windows: `cmdkey /generic:ANTHROPIC_API_KEY.crest /user:ANTHROPIC_API_KEY /pass`), but on **macOS prefer `crest secret set` or `/login`**. The Keychain trusts the program that created an entry: one made with `security add-generic-password` belongs to `security`, so macOS asks for your login password when crest reads it, for each such entry, until you answer **Always Allow**. An entry crest stored itself is read without asking. To stop the dialogs for entries you made with `security`, store them once more with `crest secret set`.
+
+> crest only reads the `crest` / `<KEY NAME>` entries through `keyring`, and that read has not been tested in this environment against a real keyring.
 
 If no provider has a key:
 
@@ -239,8 +240,8 @@ It is optional: without credentials, or when a call fails or takes longer than `
 The model is [Clef](https://developers.cloudflare.com/workers-ai/models/clef-flash/) on Cloudflare Workers AI. It needs an API token with Workers AI permission and the account id, from `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` or from the keyring (service `crest`, entries `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`), like the Anthropic key:
 
 ```bash
-secret-tool store --label="crest" service crest username CLOUDFLARE_API_TOKEN
-secret-tool store --label="crest" service crest username CLOUDFLARE_ACCOUNT_ID
+crest secret set CLOUDFLARE_API_TOKEN
+crest secret set CLOUDFLARE_ACCOUNT_ID
 ```
 
 ```lua
@@ -560,13 +561,13 @@ Plugins declare network and shell capabilities with `app.plugin{ capabilities = 
 
   If the declaration changes in any way, the plugin asks again. To revoke an approval, delete its entry; it takes effect on the next start.
 
-A plugin's secrets (`app.secret("<name>")`) are read from the system keyring, service `crest`, entry `plugin:<plugin>:<name>`, and otherwise from the environment variable `CREST_PLUGIN_<PLUGIN>_<NAME>` (uppercase; every character other than a letter or digit becomes `_`). To store one in the keyring:
+A plugin's secrets (`app.secret("<name>")`) are read from the environment variable `CREST_PLUGIN_<PLUGIN>_<NAME>` (uppercase; every character other than a letter or digit becomes `_`), and otherwise from the system keyring, service `crest`, entry `plugin:<plugin>:<name>`. To store one in the keyring:
 
 ```bash
 # Linux (libsecret / GNOME Keyring, KWallet via Secret Service); prompts for the value
 secret-tool store --label=crest service crest username plugin:jira:token
-# macOS (Keychain)
-security add-generic-password -s crest -a plugin:jira:token -w
+# any system; asks for the value without showing it (on macOS, prefer it to `security`)
+crest secret set plugin:jira:token
 # or, for this shell only
 export CREST_PLUGIN_JIRA_TOKEN=...
 ```
@@ -582,7 +583,8 @@ Only a plugin whose capabilities were approved can read secrets, and only its ow
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Credentials of the decision model (see [Decision model](#decision-model-cloudflare-clef)). Take priority over the keyring. |
 | `XDG_CONFIG_HOME` | Base of the global config and the plugins (`$XDG_CONFIG_HOME/crest/`). Only used if absolute; also honoured on Windows, where the default is `%APPDATA%`. |
 | `XDG_DATA_HOME` | Base of `sessions.db`, `mcp-trust.json` and `plugin-trust.json` (`$XDG_DATA_HOME/crest/`). Only used if absolute; also honoured on Windows, where the default is `%LOCALAPPDATA%`. |
-| `CREST_PLUGIN_<PLUGIN>_<NAME>` | A plugin secret, read by `app.secret("<name>")` when the keyring has no entry (see [Plugin capabilities and secrets](#plugin-capabilities-and-secrets)). Never passed to the programs crest runs. |
+| `CREST_PLUGIN_<PLUGIN>_<NAME>` | A plugin secret, read by `app.secret("<name>")` before the keyring (see [Plugin capabilities and secrets](#plugin-capabilities-and-secrets)). Never passed to the programs crest runs. |
+| `CREST_KEYRING` | `off` never touches the system keyring: keys come from the environment only, and `/login` and `crest secret set` cannot store one. For builds the keyring does not trust (see [development.md](development.md#the-macos-keychain-and-your-own-builds)). |
 | `CREST_LOG` | Log filter in `tracing`'s `EnvFilter` syntax, for example `info`, `debug` or `warn,lua=info`. Defaults to `warn,rmcp::transport::worker=off` (the MCP transport's connection errors show in `/mcp` instead). The log goes to stderr. |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Enable trace export to Langfuse, **only in a binary built with `--features langfuse`**. Both are needed: if one is missing, crest shows a notice and does not export. |
 | `LANGFUSE_HOST` | Langfuse instance. Defaults to `https://cloud.langfuse.com`. |

@@ -16,7 +16,6 @@ use std::ffi::OsString;
 use application_core::ports::web::{SearchHit, WebError, WebPage, WebPort};
 use application_core::web::{SearchBackend, WebOptions};
 use async_trait::async_trait;
-use platform::KEYRING_SERVICE;
 
 /// Environment variable and keyring entry (service `crest`) of the Brave
 /// Search API key.
@@ -32,13 +31,9 @@ pub fn brave_key_from_env_or_keyring() -> Option<String> {
     {
         return Some(key.trim().to_owned());
     }
-    let entry = keyring::Entry::new(KEYRING_SERVICE, BRAVE_KEY_NAME)
+    platform::secrets::get(BRAVE_KEY_NAME)
         .inspect_err(|err| tracing::debug!(error = %err, "keyring unavailable"))
-        .ok()?;
-    entry
-        .get_password()
-        .inspect_err(|err| tracing::debug!(error = %err, "no Brave key in the keyring"))
-        .ok()
+        .ok()?
         .map(|key| key.trim().to_owned())
         .filter(|key| !key.is_empty())
 }

@@ -1,16 +1,17 @@
 //! `app.secret(name)`: a credential of the calling plugin, or `nil`.
 //!
-//! Looked up first in the system keyring (service `crest`, entry
-//! `plugin:<plugin>:<name>`), then in the environment variable
+//! Looked up first in the environment variable
 //! `CREST_PLUGIN_<PLUGIN>_<NAME>` (uppercase, every character other than a
-//! letter or digit turned into `_`). Only a plugin whose capabilities were
-//! approved can read its secrets, and only its own. Values are never
-//! logged.
+//! letter or digit turned into `_`), then in the system keyring (service
+//! `crest`, entry `plugin:<plugin>:<name>`): the same order as crest's own
+//! keys, so a variable that is set costs no keyring read. The keyring is
+//! read once per secret and process ([`platform::secrets`]). Only a plugin
+//! whose capabilities were approved can read its secrets, and only its
+//! own. Values are never logged.
 
 use std::sync::Arc;
 
 use mlua::{Function, Lua};
-use platform::KEYRING_SERVICE;
 
 use super::{Context, authorize, context};
 use crate::config::api::Origin;
@@ -62,19 +63,16 @@ pub(crate) fn function(lua: &Lua, origin: &Arc<Origin>) -> mlua::Result<Function
 }
 
 fn lookup(ctx: &Context, plugin: &str, name: &str) -> Option<String> {
-    if ctx.keyring {
-        match keyring::Entry::new(KEYRING_SERVICE, &keyring_user(plugin, name))
-            .and_then(|entry| entry.get_password())
-        {
-            Ok(value) => return Some(value),
-            Err(err) => {
-                tracing::debug!(plugin, name, error = %err, "plugin secret not in the keyring")
-            }
-        }
-    }
-    ctx.var(&env_var(plugin, name))
+    let from_env = ctx
+        .var(&env_var(plugin, name))
         .and_then(|v| v.into_string().ok())
-        .filter(|v| !v.is_empty())
+        .filter(|v| !v.is_empty());
+    if from_env.is_some() || !ctx.keyring {
+        return from_env;
+    }
+    platform::secrets::get(&keyring_user(plugin, name))
+        .inspect_err(|err| tracing::debug!(plugin, name, error = %err, "keyring unavailable"))
+        .ok()?
 }
 
 #[cfg(test)]

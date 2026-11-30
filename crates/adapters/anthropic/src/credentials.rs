@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use application_core::ports::credentials::{CredentialError, KeyCheck};
 use application_core::ports::llm::{LlmError, ModelCatalogPort};
-use platform::KEYRING_SERVICE;
+use platform::secrets::{self, SecretError};
 
 use crate::catalog::AnthropicCatalog;
 use crate::client::{AnthropicClient, ApiKey, ClientConfig};
@@ -44,8 +44,8 @@ pub async fn check_key(config: &ClientConfig, key: &str) -> KeyCheck {
     }
 }
 
-fn entry(name: &str) -> Result<keyring::Entry, CredentialError> {
-    keyring::Entry::new(KEYRING_SERVICE, name).map_err(|err| CredentialError(err.to_string()))
+fn credential_error(err: SecretError) -> CredentialError {
+    CredentialError(err.to_string())
 }
 
 async fn blocking<T: Send + 'static>(
@@ -66,11 +66,12 @@ pub fn read_key(name: &str) -> Option<String> {
     {
         return Some(key.trim().to_owned());
     }
-    match entry(name).ok()?.get_password() {
-        Ok(key) if !key.trim().is_empty() => Some(key.trim().to_owned()),
-        Ok(_) => None,
+    match secrets::get(name) {
+        Ok(key) => key
+            .map(|key| key.trim().to_owned())
+            .filter(|key| !key.is_empty()),
         Err(err) => {
-            tracing::debug!(error = %err, name, "no key in the keyring");
+            tracing::debug!(error = %err, name, "keyring unavailable");
             None
         }
     }
@@ -83,12 +84,7 @@ pub fn read_key(name: &str) -> Option<String> {
 /// When the keyring cannot be used.
 pub async fn save_key(name: &str, key: &str) -> Result<(), CredentialError> {
     let (name, key) = (name.to_owned(), key.trim().to_owned());
-    blocking(move || {
-        entry(&name)?
-            .set_password(&key)
-            .map_err(|err| CredentialError(err.to_string()))
-    })
-    .await
+    blocking(move || secrets::set(&name, &key).map_err(credential_error)).await
 }
 
 /// Deletes the keyring entry `name`; `false` when there was none.
@@ -98,12 +94,7 @@ pub async fn save_key(name: &str, key: &str) -> Result<(), CredentialError> {
 /// When the keyring cannot be used.
 pub async fn delete_key(name: &str) -> Result<bool, CredentialError> {
     let name = name.to_owned();
-    blocking(move || match entry(&name)?.delete_credential() {
-        Ok(()) => Ok(true),
-        Err(keyring::Error::NoEntry) => Ok(false),
-        Err(err) => Err(CredentialError(err.to_string())),
-    })
-    .await
+    blocking(move || secrets::delete(&name).map_err(credential_error)).await
 }
 
 /// Name of the environment variable `name` when it is set and not empty.

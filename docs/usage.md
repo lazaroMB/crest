@@ -603,6 +603,8 @@ crest [OPTIONS] [DIR]
 | `--trust-plugin <NAME>` | name | Approves the capabilities (network, shell) that plugin `NAME` declares, activates them in this run and remembers them until the declaration changes. Can be repeated. |
 | `-h`, `--help` / `-V`, `--version` | — | Help / version. |
 
+`crest secret set <NAME>`, `crest secret delete <NAME>` and `crest secret list` manage the keys crest keeps in the system keyring, without opening the window: see [configuration.md](configuration.md#model-providers-and-api-keys). A directory called `secret` is opened as `crest ./secret`.
+
 Examples:
 
 ```bash

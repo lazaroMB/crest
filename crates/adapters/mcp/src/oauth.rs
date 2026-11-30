@@ -6,12 +6,20 @@
 //! Windows' Credential Manager holds at most 2560 bytes per secret, less
 //! than an access and a refresh token together, so a long entry is split
 //! over `mcp-oauth:<server>#1`, `#2`… and the main entry says how many.
+//!
+//! When the keyring refuses to store tokens (on macOS, a password dialog
+//! the user closed), they are kept in memory until crest exits and the
+//! keyring is not asked again for that server: rmcp reloads the tokens on
+//! every request and saves them after every refresh, so a refused write
+//! would otherwise bring the dialog back with each request.
 
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use application_core::ports::plugin::McpOAuthClient;
 use async_trait::async_trait;
-use platform::KEYRING_SERVICE;
+use platform::secrets;
 use rmcp::transport::auth::{
     AuthError, AuthorizationManager, AuthorizationRequest, CredentialStore, OAuthClientConfig,
     OAuthState, StoredCredentials,
@@ -76,27 +84,64 @@ impl KeyringStore {
     }
 }
 
+/// The tokens the keyring refused to store, by main entry name. They are
+/// what the server's entry holds as far as this process goes.
+static UNSAVED: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Mutex::default);
+
+fn unsaved() -> std::sync::MutexGuard<'static, HashMap<String, String>> {
+    UNSAVED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// The keyring entries of one server: the main one and its parts.
 struct Entries {
     user: String,
 }
 
 impl Entries {
-    fn entry(&self, part: usize) -> Result<keyring::Entry, String> {
-        let user = if part == 0 {
+    /// The whole stored text, `None` when there is none.
+    fn read(&self) -> Result<Option<String>, String> {
+        if let Some(text) = unsaved().get(&self.user) {
+            return Ok(Some(text.clone()));
+        }
+        self.read_keyring()
+    }
+
+    /// Stores `text`. Tokens the keyring refuses stay in memory, and later
+    /// ones of this server go there without asking the keyring again.
+    fn write(&self, text: &str) -> Result<(), String> {
+        let mut unsaved = unsaved();
+        if !unsaved.contains_key(&self.user) {
+            match self.write_keyring(text) {
+                Ok(()) => return Ok(()),
+                Err(err) => tracing::warn!(
+                    target: "crest::mcp",
+                    entry = %self.user,
+                    "the keyring refused the OAuth tokens ({err}); they last until crest exits"
+                ),
+            }
+        }
+        unsaved.insert(self.user.clone(), text.to_owned());
+        Ok(())
+    }
+
+    /// Deletes the main entry and its parts; `false` when there was none.
+    fn delete(&self) -> Result<bool, String> {
+        let unsaved = unsaved().remove(&self.user).is_some();
+        Ok(self.delete_keyring()? || unsaved)
+    }
+
+    /// The entry name of `part`: 0 is the main entry.
+    fn name(&self, part: usize) -> String {
+        if part == 0 {
             self.user.clone()
         } else {
             format!("{}#{part}", self.user)
-        };
-        keyring::Entry::new(KEYRING_SERVICE, &user).map_err(|e| e.to_string())
+        }
     }
 
-    /// The whole stored text, `None` when there is none.
-    fn read(&self) -> Result<Option<String>, String> {
-        let head = match self.entry(0)?.get_password() {
-            Ok(head) => head,
-            Err(keyring::Error::NoEntry) => return Ok(None),
-            Err(err) => return Err(err.to_string()),
+    fn read_keyring(&self) -> Result<Option<String>, String> {
+        let Some(head) = secrets::get(&self.name(0)).map_err(|e| e.to_string())? else {
+            return Ok(None);
         };
         let Some(count) = head.strip_prefix(CHUNKED_PREFIX) else {
             return Ok(Some(head));
@@ -106,11 +151,10 @@ impl Entries {
             .map_err(|_| "corrupt keyring entry".to_owned())?;
         let mut text = String::new();
         for part in 1..=count {
-            match self.entry(part)?.get_password() {
-                Ok(chunk) => text.push_str(&chunk),
+            match secrets::get(&self.name(part)).map_err(|e| e.to_string())? {
+                Some(chunk) => text.push_str(&chunk),
                 // A part went missing: the tokens are unusable.
-                Err(keyring::Error::NoEntry) => return Ok(None),
-                Err(err) => return Err(err.to_string()),
+                None => return Ok(None),
             }
         }
         Ok(Some(text))
@@ -118,20 +162,15 @@ impl Entries {
 
     /// Stores `text`, split when it is long, and drops parts left over by a
     /// longer earlier value.
-    fn write(&self, text: &str) -> Result<(), String> {
+    fn write_keyring(&self, text: &str) -> Result<(), String> {
         let chunks = split(text, CHUNK_CHARS);
         if chunks.len() == 1 {
-            self.entry(0)?
-                .set_password(text)
-                .map_err(|e| e.to_string())?;
+            secrets::set(&self.name(0), text).map_err(|e| e.to_string())?;
         } else {
             for (i, chunk) in chunks.iter().enumerate() {
-                self.entry(i + 1)?
-                    .set_password(chunk)
-                    .map_err(|e| e.to_string())?;
+                secrets::set(&self.name(i + 1), chunk).map_err(|e| e.to_string())?;
             }
-            self.entry(0)?
-                .set_password(&format!("{CHUNKED_PREFIX}{}", chunks.len()))
+            secrets::set(&self.name(0), &format!("{CHUNKED_PREFIX}{}", chunks.len()))
                 .map_err(|e| e.to_string())?;
         }
         let used = if chunks.len() == 1 { 0 } else { chunks.len() };
@@ -139,21 +178,16 @@ impl Entries {
         Ok(())
     }
 
-    /// Deletes the main entry and its parts; `false` when there was none.
-    fn delete(&self) -> Result<bool, String> {
+    fn delete_keyring(&self) -> Result<bool, String> {
         self.delete_parts_after(0);
-        match self.entry(0)?.delete_credential() {
-            Ok(()) => Ok(true),
-            Err(keyring::Error::NoEntry) => Ok(false),
-            Err(err) => Err(err.to_string()),
-        }
+        secrets::delete(&self.name(0)).map_err(|e| e.to_string())
     }
 
     /// Best effort: deletes parts `last + 1`, `last + 2`… until one is missing.
     fn delete_parts_after(&self, last: usize) {
         for part in last + 1.. {
-            match self.entry(part).map(|e| e.delete_credential()) {
-                Ok(Ok(())) => {}
+            match secrets::delete(&self.name(part)) {
+                Ok(true) => {}
                 _ => break,
             }
         }

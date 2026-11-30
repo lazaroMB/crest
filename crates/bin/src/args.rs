@@ -2,13 +2,17 @@
 
 use std::path::PathBuf;
 
-use clap::Parser;
+use clap::{Parser, Subcommand};
 use domain::permission::PermissionMode;
 
 /// A coding agent in the terminal and in a GPUI window.
 #[derive(Debug, Clone, PartialEq, Eq, Parser)]
-#[command(name = "crest", version)]
+#[command(name = "crest", version, args_conflicts_with_subcommands = true)]
 pub struct Args {
+    /// A command that runs instead of the window or a headless turn.
+    #[command(subcommand)]
+    pub command: Option<Command>,
+
     /// Workspace to open. Without it the window starts in the project
     /// picker; headless runs use the current directory.
     #[arg(value_name = "DIR", conflicts_with = "workspace")]
@@ -95,6 +99,40 @@ pub struct Args {
     pub trust_plugin: Vec<String>,
 }
 
+/// What `crest <command>` runs.
+#[derive(Debug, Clone, PartialEq, Eq, Subcommand)]
+pub enum Command {
+    /// Manages the secrets crest keeps in the system keyring (service
+    /// `crest`): API keys and plugin secrets.
+    Secret {
+        /// What to do.
+        #[command(subcommand)]
+        action: SecretAction,
+    },
+}
+
+/// What `crest secret` does.
+#[derive(Debug, Clone, PartialEq, Eq, Subcommand)]
+pub enum SecretAction {
+    /// Stores a secret; the value is read from stdin, or asked for (and
+    /// not shown) on a terminal.
+    Set {
+        /// The entry: `ANTHROPIC_API_KEY`, `OPENCODE_API_KEY`,
+        /// `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BRAVE_API_KEY`
+        /// or `plugin:<plugin>:<name>`.
+        #[arg(value_name = "NAME")]
+        name: String,
+    },
+    /// Deletes a secret.
+    Delete {
+        /// The entry, as in `set`.
+        #[arg(value_name = "NAME")]
+        name: String,
+    },
+    /// Says which of crest's own keys are stored (never their values).
+    List,
+}
+
 /// What a headless run does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HeadlessRun<'a> {
@@ -173,6 +211,34 @@ mod tests {
         assert!(parse(&["--headless", "--simulate", "1", "--research", "x"]).is_err());
         let both = parse(&["--headless", "hola", "--simulate", "1"]).unwrap();
         assert!(both.headless_run().unwrap().is_err());
+    }
+
+    #[test]
+    fn secret_is_a_command_of_its_own() {
+        let set = parse(&["secret", "set", "BRAVE_API_KEY"]).unwrap();
+        assert_eq!(
+            set.command,
+            Some(Command::Secret {
+                action: SecretAction::Set {
+                    name: "BRAVE_API_KEY".to_owned()
+                }
+            })
+        );
+        assert_eq!(set.dir, None);
+        let list = parse(&["secret", "list"]).unwrap();
+        assert_eq!(
+            list.command,
+            Some(Command::Secret {
+                action: SecretAction::List
+            })
+        );
+        assert!(parse(&["secret"]).is_err(), "needs an action");
+        assert!(parse(&["secret", "set"]).is_err(), "needs a name");
+        assert!(parse(&["--headless", "hola", "secret", "list"]).is_err());
+        // A directory is still the positional argument.
+        let dir = parse(&["./secret"]).unwrap();
+        assert_eq!(dir.command, None);
+        assert_eq!(dir.workspace_dir(), Some(&PathBuf::from("./secret")));
     }
 
     #[test]
