@@ -157,7 +157,7 @@ You can redefine, add or remove mappings with `app.keymap.set` and `app.keymap.d
 | `/modal close` | Closes the front [plugin modal](#plugin-modals). |
 | `/project` | Goes back to the [project picker](#opening-a-project); this project closes once you choose another one, and `Esc` or **Back** returns to it. Not while a turn or command runs. |
 | `/login [anthropic\|opencode]` | Asks for the API key of Anthropic or OpenCode (`Tab` switches) in a masked field, checks it, stores it in the system keyring and restarts the agent (it also opens by itself when there is no key). `Esc` or **Cancel** closes it, also while the key is being checked; a check with no answer in 30 s fails with a message. See [configuration.md](configuration.md#model-providers-and-api-keys). |
-| `/logout [anthropic\|opencode]` | Deletes the API key of that account (of every account without an argument) from the system keyring and restarts the agent. |
+| `/logout [anthropic\|opencode]` | Deletes the API key of that account (of every account without an argument) from the system keyring and restarts the agent. **Log out** in the `+` menu of the prompt does the same for every account. |
 | `/!<command> [args]`, `/! <command>` | Runs a [shell command](#shell-commands-) in the workspace. |
 | `/open @<path>` | Shows a workspace file in a modal ([Opening files](#opening-files-open-path)). |
 | `/agent [explore\|plan] <what to do>` | Sends a job to a background agent (also `& <what to do>`). You keep chatting while it works; its report reaches the chat when it ends. See [Background agents](#background-agents-agent-and-). |
@@ -229,7 +229,7 @@ It follows the file tools' rules: a path outside the workspace (`..`, an absolut
 
 ### Prompt mode (the `+` button)
 
-A round `+` button at the start of the prompt opens a menu above it with the **mode** of the prompt (Chat, Research, Deep research, each with what it does), two **inserts**: `@` (a workspace file) and `/` (a command), which type that character and open its completion, and under **Manage** the [MCP servers](#mcp-servers-mcp) manager, the same as `/mcp`. In the menu `Up`/`Down` choose, `Enter` picks and `Esc` closes it; any other key closes it and is typed.
+A round `+` button at the start of the prompt opens a menu above it with the **mode** of the prompt (Chat, Research, Deep research, each with what it does), two **inserts**: `@` (a workspace file) and `/` (a command), which type that character and open its completion, and under **Manage** the [MCP servers](#mcp-servers-mcp) manager, the same as `/mcp`, and **Log out**, the same as `/logout`: it deletes the stored API keys of every account, without asking, and the key dialog opens. In the menu `Up`/`Down` choose, `Enter` picks and `Esc` closes it; any other key closes it and is typed.
 
 While the mode is not Chat a chip with its name and a `×` sits next to the button, and the empty prompt asks for a problem (`Describe the problem to research…`). Enter then sends `/research <text>` in Research and `/research --deep <text>` in Deep research, the same lines you can type; a line that starts with `/` or `!` is sent as typed, never wrapped. The history keeps what you typed. The mode stays until you change it back: the chip's `×`, `Backspace` in an empty prompt, or Chat in the menu return to Chat, and `Ctrl+G M` (`prompt.mode`) cycles Chat, Research, Deep research without the mouse. The button and the chip together are at most 160 px wide.
 

@@ -3366,13 +3366,38 @@ fn the_plus_menu_row_opens_the_mcp_manager(cx: &mut TestAppContext) {
         h.session
             .read_with(cx, |s, cx| s.input().read(cx).mode_menu_open())
     );
-    // `Up` wraps to the last row: MCP servers.
-    cx.simulate_keystrokes("up enter");
+    // `Up` wraps to the last row (Log out); MCP servers is the one above.
+    cx.simulate_keystrokes("up up enter");
     cx.run_until_parked();
     let view = mcp_view(&h, cx).expect("the row opens the manager");
     cx.update(|window, cx| {
         assert!(view.focus_handle(cx).contains_focused(window, cx));
     });
+}
+
+#[gpui::test]
+fn the_plus_menu_logs_out_like_the_command(cx: &mut TestAppContext) {
+    let (h, cx) = harness(Vec::new(), cx);
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let button = cx.debug_bounds("prompt-mode-button").expect("the + button");
+    cx.simulate_click(button.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    // The last row, by a click.
+    let row = cx.debug_bounds("mode-menu-7").expect("the Log out row");
+    cx.simulate_click(row.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(
+        *h.reopens.borrow(),
+        [SessionEvent::Reopen {
+            notice: Some((NoticeLevel::Info, "deleted".into()))
+        }]
+    );
+    assert!(
+        !h.session
+            .read_with(cx, |s, cx| s.input().read(cx).mode_menu_open()),
+        "the menu closed"
+    );
 }
 
 // ---- chat documents ----

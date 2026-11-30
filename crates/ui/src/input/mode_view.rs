@@ -31,7 +31,7 @@ const _: () = assert!(BUTTON_PX + GAP_PX + CHIP_MAX_PX <= CONTROL_MAX_PX && CLOS
 
 /// The row of the menu where the inserts start.
 const INSERTS_AT: usize = 3;
-/// The row of the menu where the manager is.
+/// The row of the menu where the manager and the log out start.
 const MANAGE_AT: usize = 6;
 
 impl InputView {
@@ -162,7 +162,13 @@ fn menu_row(
 ) -> gpui::Stateful<gpui::Div> {
     let theme = cx.theme();
     let accent = theme.primary;
-    let name_color = if on { accent } else { theme.foreground };
+    let name_color = if entry.is_destructive() {
+        theme.danger
+    } else if on {
+        accent
+    } else {
+        theme.foreground
+    };
     let (name, hint) = entry.text();
     h_flex()
         .id(("mode-menu", ix))
