@@ -11,7 +11,7 @@
 //! Scenes: `hero` (a turn with tool calls, a diff, a chart and an answer),
 //! `sidebar` (the full chats sidebar: projects, pinned and branched chats,
 //! Wild Chats, Archived), `tour` (the welcome tour on its second step),
-//! `menu` (the menu of the prompt's `+` button), `info` (the information
+//! `menu` (the menu of the prompt's `+` button), `login` (the key dialog), `info` (the information
 //! mark with its kept notices), `picker` (the grep picker with its preview),
 //! `permissions` (the `/permissions` modal), `research` (the research flow
 //! at work), `approval` (an edit waiting for the user), `help` (the help
@@ -1524,6 +1524,15 @@ fn script(scene: &str) -> Vec<Step> {
             Step::Act(|session, _, cx| session.update(cx, |session, cx| session.open_tour(cx))),
             Step::Act(tour_next),
             Step::Act(tour_next),
+        ],
+        "login" => vec![
+            Step::Send(HERO_PROMPT),
+            Step::Act(|session, window, cx| {
+                let login = session.read(cx).login_view().clone();
+                login.update(cx, |login, cx| {
+                    login.show(domain::model::Account::Anthropic, window, cx);
+                });
+            }),
         ],
         "menu" => vec![
             Step::Send(HERO_PROMPT),

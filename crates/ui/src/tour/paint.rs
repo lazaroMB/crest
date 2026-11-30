@@ -1,33 +1,23 @@
 //! The welcome tour drawn over the window.
 
 use gpui::{
-    AnyElement, Bounds, BoxShadow, Context, FontWeight, Hsla, InteractiveElement as _, IntoElement,
-    MouseButton, MouseDownEvent, ParentElement as _, PathBuilder, Pixels, Point, Size, Styled as _,
-    Window, canvas, div, hsla, point, px,
+    AnyElement, Bounds, Context, Hsla, InteractiveElement as _, IntoElement, MouseButton,
+    MouseDownEvent, ParentElement as _, PathBuilder, Pixels, Size, Styled as _, Window, canvas,
+    div, point, px,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::h_flex;
 
 use super::anchors::Frames;
 use super::state::{Action, Box2, Side, Step, place, shade};
-use crate::theme::token;
+use crate::kit::card::{
+    Ink, card_body, card_button, card_close, card_column, card_footer, card_mark, card_pill,
+    card_title, glow_card,
+};
 
 /// Something that can answer a button on the tour card.
 pub trait Host: Sized + 'static {
     /// `action` was chosen.
     fn tour_act(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>);
-}
-
-/// Colors of one card, taken from the theme.
-struct Ink {
-    accent: Hsla,
-    accent_fg: Hsla,
-    popover: Hsla,
-    foreground: Hsla,
-    muted: Hsla,
-    button: Hsla,
-    border: Hsla,
-    warning: Hsla,
-    success: Hsla,
 }
 
 const CARD_W: f32 = 400.0;
@@ -57,18 +47,8 @@ pub fn layer<T: Host>(
         (CARD_W, CARD_H)
     };
     let card = place(window, hole, step.side(), card_w, card_h);
-    let ink = Ink {
-        accent: token(cx, "accent.bg"),
-        accent_fg: token(cx, "accent.fg"),
-        popover: token(cx, "popover.bg"),
-        foreground: token(cx, "foreground"),
-        muted: token(cx, "muted.fg"),
-        button: token(cx, "button.bg"),
-        border: token(cx, "border"),
-        warning: token(cx, "warning.fg"),
-        success: token(cx, "success.fg"),
-    };
-    let dim = token(cx, "background").opacity(0.72);
+    let ink = Ink::of(cx);
+    let dim = ink.dim;
     let copy = step.copy();
     let mut root = div()
         .id("tour")
@@ -195,233 +175,29 @@ fn card_view<T: Host>(
     ink: &Ink,
     cx: &mut Context<T>,
 ) -> AnyElement {
-    let mut column = v_flex()
-        .size_full()
-        .items_center()
-        .justify_center()
-        .gap_3()
-        .px_5()
-        .py_4()
-        .text_center();
+    let mut column = card_column();
     if let Some((n, total)) = step.progress() {
-        column = column.child(progress_pill(n, total, ink.accent));
+        column = column.child(card_pill(format!("Step {n} of {total}"), true, ink));
     }
     if matches!(step, Step::Welcome | Step::Done) {
-        column = column.child(mark(step, ink));
+        let done = step == Step::Done;
+        column = column.child(card_mark(if done { "✓" } else { ">_" }, !done, ink));
     }
     column = column
-        .child(
-            div()
-                .w_full()
-                .text_xl()
-                .text_center()
-                .font_weight(FontWeight::BOLD)
-                .text_color(ink.foreground)
-                .child(title.to_owned()),
-        )
-        .child(
-            div()
-                .w_full()
-                .text_sm()
-                .text_center()
-                .text_color(ink.muted)
-                .child(body.to_owned()),
-        )
+        .child(card_title(title.to_owned(), ink))
+        .child(card_body(body.to_owned(), ink))
         .child(buttons(step, ink, cx));
     if let Some(footer) = step.footer() {
-        column = column.child(
-            div()
-                .w_full()
-                .text_xs()
-                .text_center()
-                .text_color(ink.muted)
-                .child(footer.to_owned()),
-        );
+        column = column.child(card_footer(footer, ink));
     }
-    at(card)
+    glow_card(at(card), ink, column)
         .id("tour-card")
-        .rounded(px(18.))
-        .shadow(card_glow(ink.accent))
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .child(
-            div()
-                .size_full()
-                .rounded(px(18.))
-                .overflow_hidden()
-                .border_1()
-                .border_color(ink.accent.opacity(0.85))
-                .bg(ink.popover)
-                .child(sweep(ink.accent))
-                .child(column),
-        )
-        .child(close_button(ink.muted, cx))
+        .child(close_button(ink, cx))
         .into_any_element()
 }
 
-fn card_glow(accent: Hsla) -> Vec<BoxShadow> {
-    vec![
-        BoxShadow::new(px(0.), px(0.), accent.opacity(0.45))
-            .blur_radius(px(18.))
-            .spread_radius(px(1.)),
-        // design: fixed color (a drop shadow is dark in every theme)
-        BoxShadow::new(px(0.), px(18.), hsla(0.0, 0.0, 0.0, 0.45)).blur_radius(px(28.)),
-    ]
-}
-
-fn sweep(accent: Hsla) -> AnyElement {
-    canvas(
-        |_, _, _| {},
-        move |bounds, _, window, _| paint_waves(bounds, accent, window),
-    )
-    .absolute()
-    .top(px(0.))
-    .left(px(0.))
-    .size_full()
-    .into_any_element()
-}
-
-/// Three nested waves in the top-left, each with its own edge, so the
-/// corner reads as stacked curves instead of one blob.
-fn paint_waves(bounds: Bounds<Pixels>, accent: Hsla, window: &mut gpui::Window) {
-    let w = f32::from(bounds.size.width);
-    let h = f32::from(bounds.size.height);
-    let waves = [
-        (0.22, 0.42, 0.20, 0.32, 0.02, 0.08, 0.22),
-        (0.48, 0.28, 0.12, 0.20, 0.0, 0.05, 0.13),
-        (0.72, 0.15, 0.06, 0.11, 0.0, 0.03, 0.07),
-    ];
-    for (alpha, top, drop, cx, cy, dx, dy) in waves {
-        fill_wave(
-            window,
-            bounds.origin,
-            accent.opacity(alpha),
-            w * top,
-            h * drop,
-            (w * cx, h * cy),
-            (w * dx, h * dy),
-        );
-        stroke_wave(
-            window,
-            bounds.origin,
-            accent.opacity((alpha + 0.28).min(0.9)),
-            w * top,
-            h * drop,
-            (w * cx, h * cy),
-            (w * dx, h * dy),
-        );
-    }
-}
-
-fn fill_wave(
-    window: &mut gpui::Window,
-    origin: Point<Pixels>,
-    color: Hsla,
-    top: f32,
-    drop: f32,
-    ctrl_a: (f32, f32),
-    ctrl_b: (f32, f32),
-) {
-    let p = |x: f32, y: f32| origin + point(px(x), px(y));
-    let mut path = PathBuilder::fill();
-    path.move_to(p(0.0, 0.0));
-    path.line_to(p(top, 0.0));
-    path.cubic_bezier_to(p(0.0, drop), p(ctrl_a.0, ctrl_a.1), p(ctrl_b.0, ctrl_b.1));
-    path.close();
-    if let Ok(path) = path.build() {
-        window.paint_path(path, color);
-    }
-}
-
-fn stroke_wave(
-    window: &mut gpui::Window,
-    origin: Point<Pixels>,
-    color: Hsla,
-    top: f32,
-    drop: f32,
-    ctrl_a: (f32, f32),
-    ctrl_b: (f32, f32),
-) {
-    let p = |x: f32, y: f32| origin + point(px(x), px(y));
-    let mut path = PathBuilder::stroke(px(1.5));
-    path.move_to(p(top, 0.0));
-    path.cubic_bezier_to(p(0.0, drop), p(ctrl_a.0, ctrl_a.1), p(ctrl_b.0, ctrl_b.1));
-    if let Ok(path) = path.build() {
-        window.paint_path(path, color);
-    }
-}
-
-fn progress_pill(n: u8, total: u8, accent: Hsla) -> AnyElement {
-    div()
-        .px_2()
-        .py(px(2.))
-        .rounded_full()
-        .border_1()
-        .border_color(accent.opacity(0.7))
-        .bg(accent.opacity(0.16))
-        .text_xs()
-        .text_color(accent)
-        .child(format!("Step {n} of {total}"))
-        .into_any_element()
-}
-
-fn mark(step: Step, ink: &Ink) -> AnyElement {
-    let symbol = if step == Step::Done { "✓" } else { ">_" };
-    let dots = step != Step::Done;
-    let mut face = v_flex()
-        .items_center()
-        .justify_center()
-        .gap_1()
-        .w(px(78.))
-        .h(px(58.))
-        .rounded(px(12.))
-        .border_1()
-        .border_color(ink.accent)
-        .bg(ink.popover)
-        .shadow(vec![
-            BoxShadow::new(px(0.), px(0.), ink.accent.opacity(0.7)).blur_radius(px(16.)),
-        ]);
-    if dots {
-        face = face.child(
-            h_flex()
-                .gap_1()
-                .child(dot(ink.accent))
-                .child(dot(ink.warning))
-                .child(dot(ink.success)),
-        );
-    }
-    div()
-        .flex()
-        .justify_center()
-        .child(
-            face.child(
-                div()
-                    .text_color(ink.foreground)
-                    .font_weight(FontWeight::BOLD)
-                    .child(symbol),
-            ),
-        )
-        .into_any_element()
-}
-
-fn dot(color: Hsla) -> AnyElement {
-    div()
-        .size(px(6.))
-        .rounded_full()
-        .bg(color)
-        .into_any_element()
-}
-
-fn close_button<T: Host>(muted: Hsla, cx: &mut Context<T>) -> AnyElement {
-    div()
-        .id("tour-close")
-        .debug_selector(|| "tour-close".to_owned())
-        .absolute()
-        .top(px(10.))
-        .right(px(12.))
-        .px_1()
-        .text_sm()
-        .text_color(muted)
-        .cursor_pointer()
+fn close_button<T: Host>(ink: &Ink, cx: &mut Context<T>) -> AnyElement {
+    card_close("tour-close", ink)
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|this: &mut T, _: &MouseDownEvent, window, cx| {
@@ -429,7 +205,6 @@ fn close_button<T: Host>(muted: Hsla, cx: &mut Context<T>) -> AnyElement {
                 this.tour_act(Action::Exit, window, cx);
             }),
         )
-        .child("×")
         .into_any_element()
 }
 
@@ -469,30 +244,7 @@ fn action_button<T: Host>(
     action: Action,
     cx: &mut Context<T>,
 ) -> AnyElement {
-    let mut button = div()
-        .id(id)
-        .debug_selector(move || id.to_owned())
-        .px_4()
-        .py(px(7.))
-        .min_w(px(104.))
-        .flex()
-        .flex_shrink_0()
-        .justify_center()
-        .rounded(px(10.))
-        .text_sm()
-        .cursor_pointer();
-    button = if primary {
-        button.bg(ink.accent).text_color(ink.accent_fg).shadow(vec![
-            BoxShadow::new(px(0.), px(0.), ink.accent.opacity(0.5)).blur_radius(px(12.)),
-        ])
-    } else {
-        button
-            .bg(ink.button)
-            .text_color(ink.foreground)
-            .border_1()
-            .border_color(ink.border.opacity(0.7))
-    };
-    button
+    card_button(id, label, primary, ink)
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this: &mut T, _: &MouseDownEvent, window, cx| {
@@ -500,6 +252,5 @@ fn action_button<T: Host>(
                 this.tour_act(action, window, cx);
             }),
         )
-        .child(label)
         .into_any_element()
 }
