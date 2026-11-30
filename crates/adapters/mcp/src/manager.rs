@@ -654,9 +654,7 @@ async fn run(server: Arc<Server>, options: McpOptions, changes: Arc<watch::Sende
     let spec = &server.spec;
     if let McpTransport::Http { url, .. } = &spec.transport {
         let url = crate::connect::expand(url, "url").unwrap_or_else(|_| url.clone());
-        let stored = oauth::KeyringStore::new(&spec.name, &url)
-            .has_tokens()
-            .await;
+        let stored = oauth::TokenStore::new(&spec.name, &url).has_tokens().await;
         server.logged_in.store(stored, Ordering::SeqCst);
     }
     let ctx = ConnectContext {
@@ -1010,7 +1008,7 @@ impl McpPort for McpManager {
             return Ok(false);
         };
         let url = crate::connect::expand(url, "url").unwrap_or_else(|_| url.clone());
-        let deleted = oauth::KeyringStore::new(name, &url)
+        let deleted = oauth::TokenStore::new(name, &url)
             .delete()
             .await
             .map_err(|message| McpError::Unavailable {
@@ -1021,7 +1019,7 @@ impl McpPort for McpManager {
         if deleted {
             server.note(
                 NoticeLevel::Info,
-                "logged out · token deleted from the keyring",
+                "logged out · token deleted from the secrets file",
             );
             self.restart(name).await?;
         }

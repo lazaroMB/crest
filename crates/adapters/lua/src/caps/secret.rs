@@ -2,9 +2,9 @@
 //!
 //! Looked up first in the environment variable
 //! `CREST_PLUGIN_<PLUGIN>_<NAME>` (uppercase, every character other than a
-//! letter or digit turned into `_`), then in the system keyring (service
+//! letter or digit turned into `_`), then in crest's secrets file (service
 //! `crest`, entry `plugin:<plugin>:<name>`): the same order as crest's own
-//! keys, so a variable that is set costs no keyring read. The keyring is
+//! keys, so a variable that is set costs no read of the secrets file. The secrets file is
 //! read once per secret and process ([`platform::secrets`]). Only a plugin
 //! whose capabilities were approved can read its secrets, and only its
 //! own. Values are never logged.
@@ -18,8 +18,8 @@ use crate::config::api::Origin;
 
 const API: &str = "app.secret";
 
-/// Keyring entry of `name` for `plugin`.
-pub(crate) fn keyring_user(plugin: &str, name: &str) -> String {
+/// Entry in the secrets file of `name` for `plugin`.
+pub(crate) fn secret_name(plugin: &str, name: &str) -> String {
     format!("plugin:{plugin}:{name}")
 }
 
@@ -67,11 +67,11 @@ fn lookup(ctx: &Context, plugin: &str, name: &str) -> Option<String> {
         .var(&env_var(plugin, name))
         .and_then(|v| v.into_string().ok())
         .filter(|v| !v.is_empty());
-    if from_env.is_some() || !ctx.keyring {
+    if from_env.is_some() || !ctx.stored_secrets {
         return from_env;
     }
-    platform::secrets::get(&keyring_user(plugin, name))
-        .inspect_err(|err| tracing::debug!(plugin, name, error = %err, "keyring unavailable"))
+    platform::secrets::get(&secret_name(plugin, name))
+        .inspect_err(|err| tracing::debug!(plugin, name, error = %err, "secrets file unavailable"))
         .ok()?
 }
 
@@ -80,8 +80,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn names_map_to_keyring_entries_and_env_vars() {
-        assert_eq!(keyring_user("jira", "token"), "plugin:jira:token");
+    fn names_map_to_entries_and_env_vars() {
+        assert_eq!(secret_name("jira", "token"), "plugin:jira:token");
         assert_eq!(
             env_var("jira-cloud", "api.token"),
             "CREST_PLUGIN_JIRA_CLOUD_API_TOKEN"

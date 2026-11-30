@@ -77,7 +77,7 @@ impl Vm {
         let ctx = Arc::new(
             Context::new(
                 options.workspace.clone(),
-                options.keyring,
+                options.stored_secrets,
                 options.environment.clone(),
             )
             .with_events(options.events.clone()),

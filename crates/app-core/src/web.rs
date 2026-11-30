@@ -13,7 +13,7 @@
 //! ```
 //!
 //! Every field is optional. The Brave key is not configured here: it is
-//! read from `BRAVE_API_KEY` or the keyring by the composition root.
+//! read from `BRAVE_API_KEY` or the secrets file by the composition root.
 
 use serde_json::{Map, Value};
 
@@ -79,7 +79,7 @@ pub enum SearchBackend {
         url: String,
     },
     /// The Brave Search API; its key comes from `BRAVE_API_KEY` or the
-    /// keyring.
+    /// secrets file.
     Brave,
 }
 

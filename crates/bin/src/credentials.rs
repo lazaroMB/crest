@@ -1,4 +1,4 @@
-//! [`ApiKeyPort`] over the providers' APIs and the system keyring: one
+//! [`ApiKeyPort`] over the providers' APIs and crest's secrets file: one
 //! entry per account in service `crest` (`ANTHROPIC_API_KEY`,
 //! `OPENCODE_API_KEY`), read at startup by [`crate::root`]. The environment
 //! variable of the same name wins over the stored key.
@@ -10,14 +10,14 @@ use application::providers::ProvidersOptions;
 use async_trait::async_trait;
 use domain::model::Account;
 
-/// Checks keys with each provider and stores them in the keyring.
+/// Checks keys with each provider and stores them in the secrets file.
 #[derive(Debug, Clone, Default)]
-pub struct KeyringCredentials {
+pub struct StoredCredentials {
     anthropic: ClientConfig,
     providers: ProvidersOptions,
 }
 
-impl KeyringCredentials {
+impl StoredCredentials {
     /// Checks against the APIs of `anthropic` and `providers` (tests point
     /// them at a mock).
     #[must_use]
@@ -29,15 +29,15 @@ impl KeyringCredentials {
     }
 }
 
-/// The key of `account` from its environment variable or the keyring.
-/// Blocks on the keyring.
+/// The key of `account` from its environment variable or the secrets file.
+/// Blocks on the secrets file.
 #[must_use]
 pub fn stored_key(account: Account) -> Option<String> {
     read_key(account.key_name())
 }
 
 #[async_trait]
-impl ApiKeyPort for KeyringCredentials {
+impl ApiKeyPort for StoredCredentials {
     async fn check(&self, account: Account, key: &str) -> KeyCheck {
         match account {
             Account::Anthropic => check_key(&self.anthropic, key).await,

@@ -180,7 +180,7 @@ impl Account {
     }
 
     /// The environment variable that holds the key; it is also the name of
-    /// the keyring entry (service `crest`).
+    /// the secrets file entry.
     #[must_use]
     pub const fn key_name(self) -> &'static str {
         match self {

@@ -87,7 +87,8 @@ html2text = "0.17.4"
 # Globs of path-scoped rules (`.claude/rules`).
 globset = "0.4.20"
 ignore = "0.4.33"
-keyring = "4.2.0"
+# The cipher of the secrets file (platform); rustls already builds it.
+aws-lc-rs = "1.18.2"
 mlua = { version = "0.12.2", features = ["lua54", "vendored", "async", "serialize", "send"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2", "json", "stream"] }
 # MCP client (adapter-mcp). Tests and the example server add the

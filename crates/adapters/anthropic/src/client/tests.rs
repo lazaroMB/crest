@@ -153,7 +153,7 @@ async fn a_rejected_key_names_where_it_came_from() {
     };
     for (source, expected) in [
         (KeySource::Env, "ANTHROPIC_API_KEY variable"),
-        (KeySource::Keyring, "system keyring"),
+        (KeySource::Stored, "secrets file"),
     ] {
         let key = ApiKey::from(FAKE_KEY.to_owned(), source).unwrap();
         assert_eq!(key.source(), source);

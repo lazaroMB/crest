@@ -102,8 +102,8 @@ pub struct Args {
 /// What `crest <command>` runs.
 #[derive(Debug, Clone, PartialEq, Eq, Subcommand)]
 pub enum Command {
-    /// Manages the secrets crest keeps in the system keyring (service
-    /// `crest`): API keys and plugin secrets.
+    /// Manages the secrets crest keeps in its encrypted secrets file:
+    /// API keys and plugin secrets.
     Secret {
         /// What to do.
         #[command(subcommand)]

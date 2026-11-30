@@ -202,7 +202,7 @@ pub struct Overrides {
     /// `app.opt.decision.enabled`).
     pub decision: Option<Arc<dyn application::ports::decision::DecisionPort>>,
     /// Where `/login` checks and stores the API key, instead of the
-    /// Anthropic API and the system keyring.
+    /// Anthropic API and crest's secrets file.
     pub api_keys: Option<Arc<dyn application::ports::credentials::ApiKeyPort>>,
     /// The preferences file (last `/login`, models picked with `/model`)
     /// instead of the one in crest's data directory.
@@ -217,7 +217,7 @@ pub struct Overrides {
     pub skills: Option<Arc<dyn SkillsPort>>,
 }
 
-/// No API key of any provider in the environment nor in the keyring; the
+/// No API key of any provider in the environment nor in the secrets file; the
 /// window then opens the `/login` dialog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MissingApiKey;
@@ -226,8 +226,7 @@ impl std::fmt::Display for MissingApiKey {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(
             "no model provider has an API key: run /login in the window, or export \
-             ANTHROPIC_API_KEY or OPENCODE_API_KEY (or store it in the system keyring, service \
-             `crest`, entry of the same name)",
+             ANTHROPIC_API_KEY or OPENCODE_API_KEY (or store it with `crest secret set <NAME>`)",
         )
     }
 }
@@ -633,8 +632,8 @@ pub async fn build_app(
     let search = chat_home::search(standalone, &root).with_sensitive_rules(rules.clone());
 
     // The steps below do not depend on each other: they run together, and
-    // their warnings are added in a fixed order afterwards. Files and the
-    // keyring are read on the blocking pool; the keyring in one task (see
+    // their warnings are added in a fixed order afterwards. Files are read
+    // on the blocking pool; the secrets file in one task (see
     // `SecretsWanted::read`).
     // A scripted model (tests) only sees the preferences it is given.
     let preferences_path = overrides.preferences_path.clone().or_else(|| {
@@ -680,7 +679,14 @@ pub async fn build_app(
         opencode,
         decision: decision_secrets,
         brave,
+        unreadable,
     } = secrets;
+    if unreadable {
+        warnings.push(format!(
+            "{}; run /login to store them again",
+            startup::UNREADABLE_SECRETS
+        ));
+    }
     let models = resolve_models(
         preferences_task,
         &overrides,

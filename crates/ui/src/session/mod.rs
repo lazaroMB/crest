@@ -51,7 +51,7 @@
 //! - `/model <alias>` (no argument clears it), `/mode <ask|auto-edit|plan>`,
 //!   `/clear` (a new, empty session; not while a turn runs), `/modal close`
 //!   (closes the front plugin modal), `/help [section|search]`, `/login`
-//!   and `/logout` (the API key in the system keyring, through the
+//!   and `/logout` (the API key in crest's secrets file, through the
 //!   [`LoginView`] dialog; the window then reopens the workspace) and `/q`
 //!   (see [`CATALOG`](application_core::usecases::commands::CATALOG)).
 //! - `F1`, `<leader>h` (`help.open`) and `/help` open the help modal with

@@ -107,6 +107,7 @@ use crate::root::{
     App, Config, Frontend, MissingApiKey, Overrides, SharedPromptHistory, SharedShellContext,
     build_app,
 };
+use crate::startup::UNREADABLE_SECRETS;
 
 /// [`EventSink`] that sends every event to the UI.
 #[derive(Debug, Clone)]
@@ -657,7 +658,7 @@ impl UiController {
             formats,
             help,
             running: Arc::new(Mutex::new(Vec::new())),
-            api_keys: Arc::new(crate::credentials::KeyringCredentials::default()),
+            api_keys: Arc::new(crate::credentials::StoredCredentials::default()),
             preferences_path,
             default_provider,
             catalog,
@@ -1710,7 +1711,7 @@ impl UnavailableController {
 }
 
 /// `/login` on the runtime of `handle` (the UI polls the future on its own
-/// executor; the keyring and the API check need tokio).
+/// executor; the secrets file and the API check need tokio).
 fn login_on(
     handle: &Handle,
     keys: Arc<dyn ApiKeyPort>,
@@ -1844,6 +1845,11 @@ impl SessionController for UnavailableController {
     }
 }
 
+/// Whether there is a secrets file that does not open on this machine.
+fn secrets_unreadable() -> bool {
+    platform::secrets::health() == platform::secrets::Health::Undecryptable
+}
+
 /// The model the first turn will use.
 fn initial_model(app: &App) -> ModelId {
     let mut request = ResolveRequest::new(app.turn_options.role);
@@ -1881,7 +1887,7 @@ pub fn session_parts(
     let api_keys: Arc<dyn ApiKeyPort> = overrides
         .api_keys
         .clone()
-        .unwrap_or_else(|| Arc::new(crate::credentials::KeyringCredentials::default()));
+        .unwrap_or_else(|| Arc::new(crate::credentials::StoredCredentials::default()));
     // As in build_app: a scripted model (tests) saves no preferences.
     let preferences_path = overrides.preferences_path.clone().or_else(|| {
         overrides
@@ -1961,8 +1967,10 @@ pub fn session_parts(
             sink.emit(DomainEvent::BlockAdded {
                 block: Block::new(BlockKind::Error {
                     message: reason.clone(),
-                    hint: Some(if needs_login {
-                        "run /login to paste your API key; it is stored in the system keyring"
+                    hint: Some(if needs_login && secrets_unreadable() {
+                        format!("{UNREADABLE_SECRETS}; run /login to paste your API key again")
+                    } else if needs_login {
+                        "run /login to paste your API key; it is stored in crest's secrets file"
                             .into()
                     } else {
                         "the agent cannot answer; fix this and reopen crest".into()
@@ -2648,13 +2656,13 @@ mod tests {
             futures::executor::block_on(controller.login(Account::Anthropic, "sk-ant-new".into()));
         assert_eq!(
             stored,
-            Ok("Anthropic API key stored in the system keyring".into())
+            Ok("Anthropic API key stored in crest's secrets file".into())
         );
         assert_eq!(keys.stored(), Some("sk-ant-new".into()));
         let deleted = futures::executor::block_on(controller.logout(Some(Account::Anthropic)));
         assert_eq!(
             deleted,
-            Ok("Anthropic API key deleted from the system keyring".into())
+            Ok("Anthropic API key deleted from crest's secrets file".into())
         );
         assert_eq!(keys.stored(), None);
 

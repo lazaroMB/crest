@@ -17,22 +17,21 @@ use application_core::ports::web::{SearchHit, WebError, WebPage, WebPort};
 use application_core::web::{SearchBackend, WebOptions};
 use async_trait::async_trait;
 
-/// Environment variable and keyring entry (service `crest`) of the Brave
+/// Environment variable and secrets file entry of the Brave
 /// Search API key.
 pub const BRAVE_KEY_NAME: &str = "BRAVE_API_KEY";
 
-/// The Brave key from `BRAVE_API_KEY`, else from the keyring (service
-/// `crest`, entry `BRAVE_API_KEY`). The keyring call may block (D-Bus,
-/// Keychain): call this through `spawn_blocking`.
+/// The Brave key from `BRAVE_API_KEY`, else from the secrets file (entry
+/// `BRAVE_API_KEY`). Reading the secrets file may block: call this through `spawn_blocking`.
 #[must_use]
-pub fn brave_key_from_env_or_keyring() -> Option<String> {
+pub fn brave_key_from_env_or_store() -> Option<String> {
     if let Ok(key) = std::env::var(BRAVE_KEY_NAME)
         && !key.trim().is_empty()
     {
         return Some(key.trim().to_owned());
     }
     platform::secrets::get(BRAVE_KEY_NAME)
-        .inspect_err(|err| tracing::debug!(error = %err, "keyring unavailable"))
+        .inspect_err(|err| tracing::debug!(error = %err, "secrets file unavailable"))
         .ok()?
         .map(|key| key.trim().to_owned())
         .filter(|key| !key.is_empty())
@@ -110,8 +109,8 @@ impl WebPort for CurlWeb {
         if *backend == SearchBackend::Brave && self.brave_key.is_none() {
             return Err(WebError::Parse {
                 backend: "brave".into(),
-                detail: "no key: set BRAVE_API_KEY or store it in the keyring (crest / \
-                         BRAVE_API_KEY)"
+                detail: "no key: set BRAVE_API_KEY or store it with `crest secret set \
+                         BRAVE_API_KEY`"
                     .into(),
             });
         }

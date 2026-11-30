@@ -36,9 +36,9 @@ pub struct HostOptions {
     /// Workspace root, where `app.shell.run` runs programs; `None`
     /// disables it.
     pub workspace: Option<PathBuf>,
-    /// Whether `app.secret` reads the system keyring before the
+    /// Whether `app.secret` reads crest's secrets file before the
     /// environment (tests turn it off).
-    pub keyring: bool,
+    pub stored_secrets: bool,
     /// Environment that `app.secret` and `app.shell.run` see instead of
     /// the process's (for tests); `None` uses the process environment.
     pub environment: Option<Vec<(String, String)>>,
@@ -53,7 +53,7 @@ impl std::fmt::Debug for HostOptions {
             .field("instruction_limit", &self.instruction_limit)
             .field("memory_limit", &self.memory_limit)
             .field("workspace", &self.workspace)
-            .field("keyring", &self.keyring)
+            .field("stored_secrets", &self.stored_secrets)
             .field("environment", &self.environment.as_ref().map(Vec::len))
             .field("events", &self.events.is_some())
             .finish()
@@ -66,7 +66,7 @@ impl Default for HostOptions {
             instruction_limit: 100_000_000,
             memory_limit: Some(256 * 1024 * 1024),
             workspace: None,
-            keyring: true,
+            stored_secrets: true,
             environment: None,
             events: None,
         }

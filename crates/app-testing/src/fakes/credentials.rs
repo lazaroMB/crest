@@ -15,6 +15,7 @@ pub struct FakeKeys {
     stored: Arc<Mutex<Vec<(Account, String)>>>,
     env: Option<String>,
     failing: bool,
+    failing_for: Option<Account>,
 }
 
 impl FakeKeys {
@@ -26,6 +27,7 @@ impl FakeKeys {
             stored: Arc::default(),
             env: None,
             failing: false,
+            failing_for: None,
         }
     }
 
@@ -36,10 +38,17 @@ impl FakeKeys {
         self
     }
 
-    /// Every keyring call fails.
+    /// Every write to the store fails.
     #[must_use]
     pub fn failing(mut self) -> Self {
         self.failing = true;
+        self
+    }
+
+    /// The writes of `account` fail; the other accounts' go through.
+    #[must_use]
+    pub fn failing_for(mut self, account: Account) -> Self {
+        self.failing_for = Some(account);
         self
     }
 
@@ -60,9 +69,9 @@ impl FakeKeys {
             .map(|(_, key)| key.clone())
     }
 
-    fn fail(&self) -> Result<(), CredentialError> {
-        if self.failing {
-            Err(CredentialError("no keyring".into()))
+    fn fail(&self, account: Account) -> Result<(), CredentialError> {
+        if self.failing || self.failing_for == Some(account) {
+            Err(CredentialError("no secrets file".into()))
         } else {
             Ok(())
         }
@@ -76,7 +85,7 @@ impl ApiKeyPort for FakeKeys {
     }
 
     async fn save(&self, account: Account, key: &str) -> Result<(), CredentialError> {
-        self.fail()?;
+        self.fail(account)?;
         let mut stored = self.stored.lock().unwrap_or_else(PoisonError::into_inner);
         stored.retain(|(a, _)| *a != account);
         stored.push((account, key.to_owned()));
@@ -84,7 +93,7 @@ impl ApiKeyPort for FakeKeys {
     }
 
     async fn delete(&self, account: Account) -> Result<bool, CredentialError> {
-        self.fail()?;
+        self.fail(account)?;
         let mut stored = self.stored.lock().unwrap_or_else(PoisonError::into_inner);
         let before = stored.len();
         stored.retain(|(a, _)| *a != account);
