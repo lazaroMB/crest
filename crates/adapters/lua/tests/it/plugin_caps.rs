@@ -47,7 +47,7 @@ impl Fixture {
     async fn load(&self) -> (LuaHandle, LoadedConfig) {
         let host = LuaHost::spawn(HostOptions {
             workspace: Some(self.workspace.clone()),
-            keyring: false,
+            stored_secrets: false,
             environment: Some(vec![
                 ("PATH".into(), std::env::var("PATH").unwrap_or_default()),
                 ("ANTHROPIC_API_KEY".into(), "sk-ant-secret".into()),

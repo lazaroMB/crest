@@ -58,7 +58,7 @@ flowchart TB
 | `application-core` | `crates/app-core` | Ports (async traits), retries and model fallback over any provider (`llm_retry`), the router of prefixed model ids (`providers`), use cases (`AgentService::run_turn`, compaction, resume, `/open`, compute), the tool registry and result budgets, the tools the loop knows by name (`ask_user`, `web_search`, `web_fetch`), privacy, themes, the keymap parser, cost. Its unit tests mount the fakes of `application-testing` as `crate::testing`. |
 | `application` | `crates/app` | The heavy half: the graph-flow workflows (research, implement), the rest of the tool definitions (files, components, compute, formats, task, MCP, plugin, `simulate_solution`) and the `simulate` use case. Re-exports the modules of `application-core` under the same paths (`application::ports`, `application::usecases::run_turn`…). Only `adapter-lua` and `crest` depend on it, so a change to a tool rebuilds neither `ui` nor the other adapters. Its unit tests mount the same fakes. |
 | `application-testing` | `crates/app-testing` | In-memory fakes of every port (`ScriptedLlm`, `InMemoryFs`, `RecordingSink`…), used only as a dev-dependency by the adapters, `ui` and `crest`. Written against `application-core`. |
-| `adapter-anthropic` | `crates/adapters/anthropic` | Messages API with SSE streaming, the `GET /v1/models` catalog and server tools (web search and fetch); also the client of OpenCode's Messages endpoint and the keys' entries in the keyring (through `platform::secrets`). |
+| `adapter-anthropic` | `crates/adapters/anthropic` | Messages API with SSE streaming, the `GET /v1/models` catalog and server tools (web search and fetch); also the client of OpenCode's Messages endpoint and the keys' entries in the secrets file (through `platform::secrets`). |
 | `adapter-openai` | `crates/adapters/openai` | OpenAI Chat Completions and Responses with SSE streaming, and the `GET /models` catalog (OpenCode's GPT, Grok and open models). |
 | `adapter-support` | `crates/adapters/support` | What the model adapters share: the server-sent events loop and its `Decoder` trait, the reqwest client, `retry-after`, the typed error of an HTTP status (rejected keys and full contexts included) and `TokioClock`, the real clock of the retries. |
 | `adapter-search` | `crates/adapters/search` | `rg --files`, `rg --json` and `fzf --filter` as processes without a shell. Includes version detection. |
@@ -227,7 +227,7 @@ flowchart LR
     end
     subgraph tokio["multi-threaded tokio runtime"]
         turns["turns, workflows, adapters<br/>(reqwest, rg/fzf, MCP)"]
-        blocking["spawn_blocking:<br/>SQLite, keyring, /mcp"]
+        blocking["spawn_blocking:<br/>SQLite, secrets file, /mcp"]
     end
     lua["crest-lua thread<br/>(Lua VM)"]
     gpui -- "UiController: handle.spawn + oneshot" --> turns
@@ -243,7 +243,7 @@ flowchart LR
 - Tree and picker searches go through `TokioPort`, which runs them on the runtime.
 - Approvals travel through a channel to the dialog, and each request carries its own response `oneshot`. If the turn stops waiting (for example, because you cancelled it), the dialog closes.
 - The Lua VM lives on its own `std::thread` (`crest-lua`) and serves requests one at a time. `LuaHandle` sends closures and awaits the result without blocking the runtime.
-- SQLite and the keyring run in `spawn_blocking`.
+- SQLite and the secrets file run in `spawn_blocking`.
 - Headless mode uses `runtime.block_on` on the use case, without GPUI.
 
 ## Persistence
@@ -291,11 +291,11 @@ Every non-essential step degrades to a notice: without Lua, without a database o
 | `platform` (`crates/platform`) | no crate of the project | everything internal |
 | `bin` | everything | — |
 
-`platform` is the operating-system glue several outer crates need (spawning and killing processes, `PATH` lookup with `PATHEXT`, crest's config and data directories, the Windows console, and the secrets in the keyring service `crest`, each read once per process). It only uses `std`, `dirs`, `keyring` and `windows-sys`, and is the one crate allowed `unsafe` (two Win32 console calls).
+`platform` is the operating-system glue several outer crates need (spawning and killing processes, `PATH` lookup with `PATHEXT`, crest's config and data directories, the Windows console, and the secrets in an encrypted file, each read once per process). It only uses `std`, `dirs`, `aws-lc-rs`, `serde_json` and `windows-sys`, and is the one crate allowed `unsafe` (two Win32 console calls).
 
 The I/O crates that `domain`, `application-core` and `application` cannot use (in normal and build dependencies) are:
 
-`tokio`, `reqwest`, `reqwest-eventsource`, `hyper`, `gpui`, `gpui-component`, `mlua`, `rusqlite`, `sqlx`, `rmcp`, `notify`, `keyring`, `opentelemetry*` and `tracing-opentelemetry`.
+`tokio`, `reqwest`, `reqwest-eventsource`, `hyper`, `gpui`, `gpui-component`, `mlua`, `rusqlite`, `sqlx`, `rmcp`, `notify`, `opentelemetry*` and `tracing-opentelemetry`.
 
 `application-core` and `application` use `tokio` only in their dev-dependencies (for the tests).
 

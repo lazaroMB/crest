@@ -14,7 +14,6 @@ use std::time::Duration;
 use adapter_support::http::{self, Refusal, network_error};
 use application_core::ports::llm::{LlmError, LlmStream};
 use domain::model::ModelId;
-use platform::KEYRING_SERVICE;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::de::DeserializeOwned;
 
@@ -26,10 +25,10 @@ use crate::wire::{ApiErrorBody, MessagesRequest};
 pub const DEFAULT_BASE_URL: &str = "https://api.anthropic.com";
 /// Value of the `anthropic-version` header.
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";
-/// Environment variable read by [`ApiKey::from_env_or_keyring`].
+/// Environment variable read by [`ApiKey::from_env_or_store`].
 pub const API_KEY_ENV: &str = "ANTHROPIC_API_KEY";
-/// Keyring user (entry name) of the key within [`KEYRING_SERVICE`].
-pub const KEYRING_USER: &str = "ANTHROPIC_API_KEY";
+/// Entry of the key in crest's secrets file.
+pub const KEY_NAME: &str = "ANTHROPIC_API_KEY";
 
 /// Where an [`ApiKey`] came from, so a rejected key can be traced back to
 /// the place the user has to fix.
@@ -37,8 +36,8 @@ pub const KEYRING_USER: &str = "ANTHROPIC_API_KEY";
 pub enum KeySource {
     /// The `ANTHROPIC_API_KEY` environment variable.
     Env,
-    /// The system keyring (service `crest`, entry `ANTHROPIC_API_KEY`).
-    Keyring,
+    /// The secrets file (entry `ANTHROPIC_API_KEY`).
+    Stored,
     /// Given directly by the caller.
     Explicit,
 }
@@ -51,11 +50,10 @@ impl KeySource {
             Self::Env => "Anthropic rejected the API key from the ANTHROPIC_API_KEY variable \
                  (401); check that it is a valid key (it starts with `sk-ant-`)"
                 .to_owned(),
-            Self::Keyring => format!(
-                "Anthropic rejected the API key stored in the system keyring (service \
-                 `{KEYRING_SERVICE}`, entry `{KEYRING_USER}`) (401); store the right one or \
-                 delete it (on Linux: `secret-tool clear service {KEYRING_SERVICE} username \
-                 {KEYRING_USER}`) and export ANTHROPIC_API_KEY"
+            Self::Stored => format!(
+                "Anthropic rejected the API key stored in crest's secrets file (entry \
+                 `{KEY_NAME}`) (401); run /login to store the right one, or delete it \
+                 (`crest secret delete {KEY_NAME}`) and export ANTHROPIC_API_KEY"
             ),
             Self::Explicit => AUTH_HINT.to_owned(),
         }
@@ -107,25 +105,25 @@ impl ApiKey {
     }
 
     /// Reads the key from `ANTHROPIC_API_KEY` or, if unset or empty, from
-    /// the system keyring (service `crest`, entry `ANTHROPIC_API_KEY`).
+    /// crest's secrets file (entry `ANTHROPIC_API_KEY`).
     ///
-    /// The keyring call may block (D-Bus, Keychain); call this from a
+    /// Reading the secrets file may block; call this from a
     /// blocking context or through `spawn_blocking`.
     ///
     /// # Errors
     ///
     /// [`LlmError::Auth`] when neither source has a key.
-    pub fn from_env_or_keyring() -> Result<Self, LlmError> {
+    pub fn from_env_or_store() -> Result<Self, LlmError> {
         if let Ok(key) = std::env::var(API_KEY_ENV)
             && let Ok(key) = Self::from(key, KeySource::Env)
         {
             return Ok(key);
         }
-        match platform::secrets::get(KEYRING_USER) {
-            Ok(Some(key)) => Self::from(key, KeySource::Keyring),
+        match platform::secrets::get(KEY_NAME) {
+            Ok(Some(key)) => Self::from(key, KeySource::Stored),
             Ok(None) => Err(auth_error()),
             Err(err) => {
-                tracing::debug!(error = %err, "keyring unavailable");
+                tracing::debug!(error = %err, "secrets file unavailable");
                 Err(auth_error())
             }
         }

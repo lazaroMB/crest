@@ -303,12 +303,12 @@ impl Render for LoginView {
         let about = match self.account {
             Account::Anthropic => {
                 "Paste your key (console.anthropic.com → API keys). It is checked with \
-                 Anthropic and stored in the system keyring, never in a file or the history."
+                 Anthropic and stored encrypted in crest's secrets file, never in the history."
             }
             Account::OpenCode => {
                 "Paste your key (opencode.ai → console, Go or Zen). Use its models as \
-                 opencode-go:<model> or opencode-zen:<model>. It is stored in the system \
-                 keyring, never in a file or the history."
+                 opencode-go:<model> or opencode-zen:<model>. It is stored encrypted in \
+                 crest's secrets file, never in the history."
             }
         };
         let column = card_column()

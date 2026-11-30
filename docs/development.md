@@ -27,7 +27,7 @@ The toolchain is Rust 1.99 (`rust-toolchain.toml`), edition 2024, with `rust-ver
 | `git` | — | Repo data and workflows. |
 | `curl` | — | The `web_search` and `web_fetch` tools. Without it the model has no web. |
 | `jq` | — | Only for `scripts/check-arch.sh`. |
-| Anthropic API key | — | `ANTHROPIC_API_KEY` or the system keyring (service `crest`, entry `ANTHROPIC_API_KEY`). |
+| Anthropic API key | — | `ANTHROPIC_API_KEY`, or `/login` (stored in crest's secrets file). |
 
 SQLite is compiled into the binary and TLS uses rustls, so neither `libsqlite3` nor OpenSSL is needed.
 
@@ -122,14 +122,11 @@ docs/                   user and developer guides
 | `make sweep` | `cargo sweep --installed` then `cargo sweep --time 14` (`SWEEP_DAYS`): drops what the installed toolchain did not build and the artifacts no build has used in two weeks. Needs `cargo install cargo-sweep`. |
 | `make tidy` | What `make check` ends with: `make sweep` when cargo-sweep is installed; otherwise `cargo clean` once `target/` passes `TARGET_MAX_GB` (60), and nothing below that. |
 
-### The macOS Keychain and your own builds
+### The secrets file and the tests
 
-The Keychain remembers which program may read an entry by its code signature. `cargo run`, `make run` and `make install` do not sign what they build, so after every rebuild macOS sees a new program and asks for the login password again, once for each secret crest reads. Two ways out:
+crest keeps its keys in an encrypted file of your data directory (see [configuration.md](configuration.md#the-secrets-file)), which your own builds read like the installed app does: nothing to sign and no password dialog. To keep a build away from your real keys, `CREST_SECRETS=off` never touches the file (export the keys you need instead), and `CREST_SECRETS_FILE=/abs/path` points it at another one.
 
-- **Sign your builds.** Set `CREST_CODESIGN_IDENTITY` to a code-signing identity of your keychain (`security find-identity -v -p codesigning` lists them). `make run` and `make run-headless` then sign `target/debug/crest` before starting it, and `make install` signs `crest.app` (`scripts/sign-dev.sh`, with the identifier `mx.twocrest.crest` and no notarization). Answer **Always Allow** once and later builds are not asked again. With the Developer ID of the releases, your build is also the same program as the installed crest.app. This has not been tried on a Mac yet.
-- **Leave the keyring out.** `CREST_KEYRING=off` never touches it: export the keys you need (`ANTHROPIC_API_KEY`...) instead.
-
-`make test` sets `CREST_KEYRING=off` itself, because the tests that start the whole app would otherwise read your real keys and every test binary would ask. Do the same when you call `cargo test` directly: `CREST_KEYRING=off cargo test -p crest`.
+`make test` sets `CREST_SECRETS=off` itself, because the tests that start the whole app would otherwise read your real keys. Do the same when you call `cargo test` directly: `CREST_SECRETS=off cargo test -p crest`.
 
 ### Build times and disk
 
@@ -243,7 +240,7 @@ A rich block is its spec, one line in `block_kinds!`, a view module and one line
 
 1. Create the crate in `crates/adapters/<name>/`. Its internal dependencies can only be `application` and `domain` (`make arch` checks this).
 2. Add it to `members` and to `[workspace.dependencies]` in the root `Cargo.toml`. Pin the versions of external crates in `[workspace.dependencies]`.
-3. Implement the port's trait with the port's typed errors. Async methods must not block the runtime: use `spawn_blocking` for synchronous libraries, as SQLite and the keyring do.
+3. Implement the port's trait with the port's typed errors. Async methods must not block the runtime: use `spawn_blocking` for synchronous libraries, as SQLite and the secrets file do.
 4. Build it in `crates/bin/src/root.rs`. If the adapter is missing or fails, the composition root should degrade to a notice, unless no work is possible without it.
 5. Write the adapter's own integration tests (`tempfile`, `wiremock`, real processes) and, where it applies, an `#[ignore]` test with `live` in its name.
 

@@ -373,8 +373,8 @@ impl ModelBackend for OpencodeBackend {
         };
         opened.map_err(|err| match err {
             LlmError::Auth { .. } => LlmError::Auth {
-                message: "OpenCode rejected the API key (OPENCODE_API_KEY or the keyring entry \
-                          crest / OPENCODE_API_KEY); run /login opencode"
+                message: "OpenCode rejected the API key (OPENCODE_API_KEY or the one stored in \
+                          crest's secrets file); run /login opencode"
                     .to_owned(),
             },
             other => other,

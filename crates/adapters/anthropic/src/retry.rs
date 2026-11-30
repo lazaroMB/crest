@@ -100,14 +100,14 @@ impl AnthropicLlm {
         }
     }
 
-    /// Reads the key (see [`ApiKey::from_env_or_keyring`]) and builds the
-    /// adapter. May block on the keyring.
+    /// Reads the key (see [`ApiKey::from_env_or_store`]) and builds the
+    /// adapter. May block on the secrets file.
     ///
     /// # Errors
     ///
     /// [`LlmError::Auth`] without a key; see [`AnthropicClient::new`].
     pub fn from_env(config: ClientConfig) -> Result<Self, LlmError> {
-        let key = ApiKey::from_env_or_keyring()?;
+        let key = ApiKey::from_env_or_store()?;
         Ok(Self::new(AnthropicClient::new(&key, config)?))
     }
 

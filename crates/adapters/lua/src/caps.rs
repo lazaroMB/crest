@@ -99,8 +99,8 @@ impl std::fmt::Debug for Events {
 pub(crate) struct Context {
     /// Workspace root: the working directory of `app.shell.run`.
     pub(crate) workspace: Option<PathBuf>,
-    /// Whether `app.secret` reads the system keyring.
-    pub(crate) keyring: bool,
+    /// Whether `app.secret` reads crest's secrets file.
+    pub(crate) stored_secrets: bool,
     /// Environment to use instead of the process's.
     env: Option<Vec<(OsString, OsString)>>,
     runtime: OnceLock<Result<tokio::runtime::Runtime, String>>,
@@ -120,7 +120,7 @@ impl std::fmt::Debug for Context {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Context")
             .field("workspace", &self.workspace)
-            .field("keyring", &self.keyring)
+            .field("stored_secrets", &self.stored_secrets)
             .field("events", &self.events)
             .finish_non_exhaustive()
     }
@@ -129,12 +129,12 @@ impl std::fmt::Debug for Context {
 impl Context {
     pub(crate) fn new(
         workspace: Option<PathBuf>,
-        keyring: bool,
+        stored_secrets: bool,
         env: Option<Vec<(String, String)>>,
     ) -> Self {
         Self {
             workspace,
-            keyring,
+            stored_secrets,
             env: env.map(|vars| {
                 vars.into_iter()
                     .map(|(k, v)| (OsString::from(k), OsString::from(v)))

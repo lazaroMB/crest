@@ -599,14 +599,14 @@ impl McpView {
                             parts.push(format!("scopes {}", client.scopes.join(" ")));
                         }
                         parts.push(match server.logged_in {
-                            Some(true) => "token in the keyring".to_owned(),
+                            Some(true) => "token in the secrets file".to_owned(),
                             _ => "not logged in".to_owned(),
                         });
                         parts.join(" · ")
                     }
                     // A login still works: crest registers itself.
                     None => match server.logged_in {
-                        Some(true) => "dynamic registration · token in the keyring".to_owned(),
+                        Some(true) => "dynamic registration · token in the secrets file".to_owned(),
                         _ => "none set; a login registers crest on its own".to_owned(),
                     },
                 };

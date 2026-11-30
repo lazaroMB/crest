@@ -243,7 +243,7 @@ hints() { # target
     fi
     say ""
     say "Next: open crest (from the app menu or with \`crest\`) and paste your Anthropic"
-    say "API key when it asks (or run /login). It is stored in the system keyring."
+    say "API key when it asks (or run /login). It is stored encrypted in crest's secrets file."
     say "Opened from the app menu, crest reads the environment of your login shell"
     say "(~/.zprofile, ~/.profile), not ~/.zshrc or ~/.bashrc."
 }

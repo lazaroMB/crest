@@ -16,10 +16,6 @@
 #   login shell's environment itself; Resources/crest.icns built with
 #   iconutil from the hicolor PNGs when iconutil exists). With --sign,
 #   scripts/sign-macos.sh signs, notarizes and staples it before the tar.
-#   Without --sign, a CREST_CODESIGN_IDENTITY signs it with that identity
-#   of your keychain (scripts/sign-dev.sh), not notarized: the Keychain
-#   then knows your own builds as one program and stops asking for the
-#   password after every rebuild.
 #
 # Compatible with Bash 3.2 (macOS).
 
@@ -133,8 +129,6 @@ case "$target" in
         fi
         if [ "$sign" = 1 ]; then
             bash scripts/sign-macos.sh "$staging/$name/crest.app"
-        elif [ -n "${CREST_CODESIGN_IDENTITY:-}" ]; then
-            bash scripts/sign-dev.sh "$staging/$name/crest.app" >&2
         fi
         ;;
     *)
@@ -181,8 +175,8 @@ into ~/.config/crest, skipping every file that is already there.
 
 Started from the app menu, the Dock or Launchpad, crest gets the PATH of
 your login shell (~/.zprofile, ~/.profile, ~/.bash_profile), not the one of
-~/.zshrc or ~/.bashrc. Keep ANTHROPIC_API_KEY in the system keyring, or
-export it in one of those files.
+~/.zshrc or ~/.bashrc. Store ANTHROPIC_API_KEY with /login (crest keeps
+it in its encrypted secrets file), or export it in one of those files.
 
 Runtime requirements
 --------------------

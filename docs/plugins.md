@@ -618,9 +618,9 @@ local token = app.secret("token")  -- string, or nil if it is not stored
 It reads, in this order:
 
 1. the environment variable `CREST_PLUGIN_<PLUGIN>_<NAME>`, uppercase, with every character other than a letter or digit turned into `_` (`app.secret("api.token")` in plugin `jira-cloud` reads `CREST_PLUGIN_JIRA_CLOUD_API_TOKEN`);
-2. the system keyring, service `crest`, entry `plugin:<plugin>:<name>`.
+2. crest's [secrets file](configuration.md#the-secrets-file), entry `plugin:<plugin>:<name>` (`crest secret set plugin:<plugin>:<name>`).
 
-The keyring is read once per secret while crest runs: later calls get the value crest already has, so a secret changed outside crest is seen after a restart.
+The file is read once per secret while crest runs: later calls get the value crest already has, so a secret changed outside crest is seen after a restart.
 
 A plugin only reads its own secrets, and only after its capabilities were approved. crest never logs the values. How to store one is described in [configuration.md](configuration.md#plugin-capabilities-and-secrets).
 

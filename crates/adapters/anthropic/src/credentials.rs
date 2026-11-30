@@ -1,4 +1,4 @@
-//! Checking an Anthropic API key with the API, and the system keyring
+//! Checking an Anthropic API key with the API, and crest's secrets file
 //! entries crest keeps keys in (service `crest`, one entry per key name,
 //! e.g. `ANTHROPIC_API_KEY`).
 
@@ -51,14 +51,14 @@ fn credential_error(err: SecretError) -> CredentialError {
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, CredentialError> + Send + 'static,
 ) -> Result<T, CredentialError> {
-    // The keyring may block (D-Bus, Keychain).
+    // The secrets file is read from disk.
     tokio::task::spawn_blocking(work)
         .await
         .map_err(|err| CredentialError(err.to_string()))?
 }
 
 /// The key named `name` from the environment variable of that name or,
-/// when unset or empty, from the keyring. Blocks on the keyring.
+/// when unset or empty, from the secrets file. Blocks on the secrets file.
 #[must_use]
 pub fn read_key(name: &str) -> Option<String> {
     if let Ok(key) = std::env::var(name)
@@ -71,27 +71,27 @@ pub fn read_key(name: &str) -> Option<String> {
             .map(|key| key.trim().to_owned())
             .filter(|key| !key.is_empty()),
         Err(err) => {
-            tracing::debug!(error = %err, name, "keyring unavailable");
+            tracing::debug!(error = %err, name, "secrets file unavailable");
             None
         }
     }
 }
 
-/// Stores `key` in the keyring entry `name`, replacing the previous one.
+/// Stores `key` in the secrets file entry `name`, replacing the previous one.
 ///
 /// # Errors
 ///
-/// When the keyring cannot be used.
+/// When the secrets file cannot be used.
 pub async fn save_key(name: &str, key: &str) -> Result<(), CredentialError> {
     let (name, key) = (name.to_owned(), key.trim().to_owned());
     blocking(move || secrets::set(&name, &key).map_err(credential_error)).await
 }
 
-/// Deletes the keyring entry `name`; `false` when there was none.
+/// Deletes the secrets file entry `name`; `false` when there was none.
 ///
 /// # Errors
 ///
-/// When the keyring cannot be used.
+/// When the secrets file cannot be used.
 pub async fn delete_key(name: &str) -> Result<bool, CredentialError> {
     let name = name.to_owned();
     blocking(move || secrets::delete(&name).map_err(credential_error)).await

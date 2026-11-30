@@ -100,26 +100,7 @@ fn key(workspace: &Path) -> String {
     workspace.display().to_string()
 }
 
-/// Writes `bytes` to `path`, readable only by its owner.
-#[cfg(unix)]
-pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    use std::io::Write as _;
-    use std::os::unix::fs::OpenOptionsExt as _;
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)?;
-    file.write_all(bytes)
-}
-
-/// Writes `bytes` to `path`. On Windows the file inherits the access list of
-/// crest's data directory under `%LOCALAPPDATA%`, already private to the user.
-#[cfg(not(unix))]
-pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    std::fs::write(path, bytes)
-}
+pub(crate) use platform::private_file::write_private;
 
 /// Servers split into those to start and those held back.
 #[derive(Debug, Default, PartialEq, Eq)]

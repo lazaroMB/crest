@@ -1,11 +1,5 @@
 //! `crest secret`: stores, deletes and lists the secrets crest keeps in the
-//! system keyring (service `crest`), without the UI.
-//!
-//! An entry crest stores itself is one crest may read: on macOS the
-//! Keychain trusts the program that created an entry, so a secret stored
-//! with `crest secret set` is read later without a password dialog, while
-//! one stored with `security add-generic-password` asks on every start
-//! until the user answers "Always Allow".
+//! encrypted secrets file (`platform::secrets`), without the UI.
 
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::process::{Command, Stdio};
@@ -27,7 +21,7 @@ const KNOWN: [&str; 5] = [
 ];
 
 /// Runs `action` and returns the exit code: 0 when done, 1 when the
-/// keyring refused, 2 when the name or the value is not usable.
+/// secrets file could not be used, 2 when the name or the value is not usable.
 #[must_use]
 pub fn run(action: &SecretAction) -> u8 {
     match action {
@@ -71,11 +65,11 @@ fn set(name: &str) -> u8 {
     }
     match secrets::set(name, &value) {
         Ok(()) => {
-            println!("stored {name} in the keyring");
+            println!("stored {name} in the secrets file");
             0
         }
         Err(err) => {
-            eprintln!("error: the keyring refused: {err}");
+            eprintln!("error: the secrets file could not be written: {err}");
             1
         }
     }
@@ -88,15 +82,15 @@ fn delete(name: &str) -> u8 {
     }
     match secrets::delete(name) {
         Ok(true) => {
-            println!("deleted {name} from the keyring");
+            println!("deleted {name} from the secrets file");
             0
         }
         Ok(false) => {
-            println!("the keyring has no {name}");
+            println!("the secrets file has no {name}");
             0
         }
         Err(err) => {
-            eprintln!("error: the keyring refused: {err}");
+            eprintln!("error: the secrets file could not be written: {err}");
             1
         }
     }
@@ -114,6 +108,10 @@ fn list() -> u8 {
             }
         };
         println!("{name}: {state}");
+    }
+    if secrets::health() == secrets::Health::Undecryptable {
+        eprintln!("warning: {}", crate::startup::UNREADABLE_SECRETS);
+        code = 1;
     }
     code
 }

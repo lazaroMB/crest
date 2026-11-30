@@ -75,18 +75,30 @@ crest talks to two model providers, each with its own key:
 
 Anthropic does not let third-party apps use a Claude Pro/Max subscription, so the Anthropic provider needs an API key. OpenCode Go is a subscription meant for "OpenCode and other coding agents": crest identifies itself with `User-Agent: crest/<version>` and sends the `x-opencode-session` header OpenCode requires.
 
-The easiest way to give crest a key: open crest and paste it in the dialog it shows when there is none, or run `/login` (`/login opencode` opens it on OpenCode; `Tab` switches the account). crest checks the key with the provider (`GET /v1/models`), stores it in the system keyring and restarts the agent of the window; a key the provider rejects is not stored, and one that cannot be checked (no network) is stored with a warning. `/logout opencode` (or `anthropic`) deletes one key, `/logout` deletes them all. The key goes from that masked field to the keyring: it is not added to the prompt history nor to the timeline.
+The easiest way to give crest a key: open crest and paste it in the dialog it shows when there is none, or run `/login` (`/login opencode` opens it on OpenCode; `Tab` switches the account). crest checks the key with the provider (`GET /v1/models`), stores it in its encrypted secrets file and restarts the agent of the window; a key the provider rejects is not stored, and one that cannot be checked (no network) is stored with a warning. `/logout opencode` (or `anthropic`) deletes one key, `/logout` deletes them all. The key goes from that masked field to the secrets file: it is not added to the prompt history nor to the timeline.
 
 crest looks for each key in this order:
 
 1. The environment variable (`ANTHROPIC_API_KEY`, `OPENCODE_API_KEY`), if it is not empty.
-2. The system keyring (the `keyring` crate), under the **service `crest`** and the **entry (user)** of the same name.
+2. crest's secrets file, under the entry of the same name.
 
 Keys **never** go in `init.lua`, and they do not appear in logs or traces.
 
-Each keyring entry is read once while crest runs, so the system asks for access to an entry at most once per run (macOS asks for the login password when crest is not yet trusted for it; **Always Allow** keeps the answer). A key changed outside crest is seen after a restart; `/login` and `/logout` take effect at once.
+### The secrets file
 
-To store one in the keyring from a terminal, on any system:
+Every secret crest stores (API keys, plugin secrets, the OAuth tokens of MCP servers) is an entry of one file, `secrets.enc` in crest's data directory (`~/.local/share/crest`, `%LOCALAPPDATA%\crest`), readable only by you (mode `0600`). Nothing in it is in the clear: the whole content is encrypted (ChaCha20-Poly1305) with a key derived from this machine's identifier and your home directory. crest never asks for a password to read it, and it does not use the system keyring (the macOS Keychain, GNOME Keyring, KWallet, the Windows Credential Manager).
+
+What that protects, and what it does not:
+
+- The file is useless elsewhere: a copy, a backup or a synced folder holds only ciphertext, and it does not open on another machine nor for another user.
+- It is not a vault. A program running as you on this machine can derive the same key, as it could read any other file of yours. If that is your threat, keep the keys in the environment of a shell you trust instead (`CREST_SECRETS=off` keeps crest away from the file).
+- If the machine's identifier or your home directory changes (a new machine, a restored system, a renamed user), the file no longer opens: crest says so at startup and asks you to `/login` again. The next key you store moves the old file to `secrets.enc.bak`.
+
+Each entry is read once while crest runs: a key changed by another crest (`crest secret set` in a terminal) is seen after a restart; `/login` and `/logout` take effect at once.
+
+**Coming from 0.22 or earlier:** the keys were in the system keyring, which crest no longer reads. Run `/login` once (and `/mcp login <name>` for OAuth servers, `crest secret set` for the rest). The old entries are not used any more; delete them when you like: on macOS in Keychain Access (search `crest`) or with `security delete-generic-password -s crest` once per entry, on Linux with `secret-tool clear service crest`, on Windows in the Credential Manager.
+
+To store one from a terminal:
 
 ```bash
 crest secret set ANTHROPIC_API_KEY      # asks for the key without showing it
@@ -96,10 +108,6 @@ crest secret delete OPENCODE_API_KEY
 ```
 
 `crest secret` takes `ANTHROPIC_API_KEY`, `OPENCODE_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BRAVE_API_KEY` and `plugin:<plugin>:<name>`.
-
-Each system's own tool writes the same entries (Linux: `secret-tool store --label="crest" service crest username ANTHROPIC_API_KEY`; Windows: `cmdkey /generic:ANTHROPIC_API_KEY.crest /user:ANTHROPIC_API_KEY /pass`), but on **macOS prefer `crest secret set` or `/login`**. The Keychain trusts the program that created an entry: one made with `security add-generic-password` belongs to `security`, so macOS asks for your login password when crest reads it, for each such entry, until you answer **Always Allow**. An entry crest stored itself is read without asking. To stop the dialogs for entries you made with `security`, store them once more with `crest secret set`.
-
-> crest only reads the `crest` / `<KEY NAME>` entries through `keyring`, and that read has not been tested in this environment against a real keyring.
 
 If no provider has a key:
 
@@ -221,7 +229,7 @@ app.opt.web = {
 - **Backends:**
   - `duckduckgo` reads the HTML results page of `html.duckduckgo.com`. It needs no key, but DuckDuckGo refuses automated searches when there are too many in a short time; the tool then says so.
   - `searxng` uses the JSON API of a SearXNG instance (`/search?format=json`); the instance must have the JSON format enabled.
-  - `brave` uses the Brave Search API. The key comes from `BRAVE_API_KEY` or the keyring (service `crest`, entry `BRAVE_API_KEY`); without one crest warns and uses DuckDuckGo. The key is passed to curl on its stdin, never in its arguments, and commands run by the model (`run_command`, Lua shells, MCP servers) do not inherit `BRAVE_API_KEY`.
+  - `brave` uses the Brave Search API. The key comes from `BRAVE_API_KEY` or crest's secrets file (entry `BRAVE_API_KEY`); without one crest warns and uses DuckDuckGo. The key is passed to curl on its stdin, never in its arguments, and commands run by the model (`run_command`, Lua shells, MCP servers) do not inherit `BRAVE_API_KEY`.
 - **Domains.** `allowed_domains` and `blocked_domains` include subdomains (`rust-lang.org` covers `blog.rust-lang.org`). They apply to the URL read, to the address it redirects to, and to the search results.
 - **Pages.** HTML is converted to plain text without navigation, headers, footers, scripts and styles; other text types (JSON, XML, plain text) are kept as is; PDFs and binary files are refused. curl follows up to 5 redirects and reads at most 5 MB; the text is cut to the tool result budget.
 - A workspace `app.opt.web` replaces the global one as a whole (it is one `app.opt` key).
@@ -237,7 +245,7 @@ A decision model answers typed questions (yes/no, a choice, a score) about a tex
 
 It is optional: without credentials, or when a call fails or takes longer than `timeout_ms`, everything works as without it.
 
-The model is [Clef](https://developers.cloudflare.com/workers-ai/models/clef-flash/) on Cloudflare Workers AI. It needs an API token with Workers AI permission and the account id, from `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` or from the keyring (service `crest`, entries `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`), like the Anthropic key:
+The model is [Clef](https://developers.cloudflare.com/workers-ai/models/clef-flash/) on Cloudflare Workers AI. It needs an API token with Workers AI permission and the account id, from `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` or from crest's secrets file (entries `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`), like the Anthropic key:
 
 ```bash
 crest secret set CLOUDFLARE_API_TOKEN
@@ -515,7 +523,7 @@ In the window every form opens the manager on what was asked; in a terminal (`cr
 | `/mcp test <name>` | Connects the server once more, without touching the running one, and reports (`connected in 240 ms · 8 tools`, or why not). |
 | `/mcp restart <name>` | Closes the session and connects again (after fixing a token, or a server that crashed). |
 | `/mcp disable <name>`, `/mcp enable <name>` | Turns a server off or on. Remembered in `mcp.json` for the servers saved there; for those of `init.lua` it lasts the session (`disabled = true` keeps one off). |
-| `/mcp login <name>` | OAuth login of an HTTP server: opens the browser, waits for it on a loopback port, stores the tokens in the system keyring (service `crest`, entry `mcp-oauth:<name>`) and reconnects. Later runs reuse and refresh them. The manager shows **Cancel** while it waits. |
+| `/mcp login <name>` | OAuth login of an HTTP server: opens the browser, waits for it on a loopback port, stores the tokens in crest's secrets file (entry `mcp-oauth:<name>`) and reconnects. Later runs reuse and refresh them. The manager shows **Cancel** while it waits. |
 | `/mcp logout <name>` | Deletes the stored tokens. |
 | `/mcp trust <name>` | Approves a workspace server and starts it right away. |
 | `/mcp remove <name>` | Removes a server of `mcp.json` (the manager asks first) and stops it; its tools are gone from every chat. |
@@ -561,12 +569,10 @@ Plugins declare network and shell capabilities with `app.plugin{ capabilities = 
 
   If the declaration changes in any way, the plugin asks again. To revoke an approval, delete its entry; it takes effect on the next start.
 
-A plugin's secrets (`app.secret("<name>")`) are read from the environment variable `CREST_PLUGIN_<PLUGIN>_<NAME>` (uppercase; every character other than a letter or digit becomes `_`), and otherwise from the system keyring, service `crest`, entry `plugin:<plugin>:<name>`. To store one in the keyring:
+A plugin's secrets (`app.secret("<name>")`) are read from the environment variable `CREST_PLUGIN_<PLUGIN>_<NAME>` (uppercase; every character other than a letter or digit becomes `_`), and otherwise from crest's secrets file, entry `plugin:<plugin>:<name>`. To store one:
 
 ```bash
-# Linux (libsecret / GNOME Keyring, KWallet via Secret Service); prompts for the value
-secret-tool store --label=crest service crest username plugin:jira:token
-# any system; asks for the value without showing it (on macOS, prefer it to `security`)
+# asks for the value without showing it
 crest secret set plugin:jira:token
 # or, for this shell only
 export CREST_PLUGIN_JIRA_TOKEN=...
@@ -578,13 +584,14 @@ Only a plugin whose capabilities were approved can read secrets, and only its ow
 
 | Variable | Effect |
 | --- | --- |
-| `ANTHROPIC_API_KEY` | The Anthropic API key. Takes priority over the keyring. |
-| `OPENCODE_API_KEY` | The OpenCode key (Go and Zen). Takes priority over the keyring. |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Credentials of the decision model (see [Decision model](#decision-model-cloudflare-clef)). Take priority over the keyring. |
+| `ANTHROPIC_API_KEY` | The Anthropic API key. Takes priority over the stored one. |
+| `OPENCODE_API_KEY` | The OpenCode key (Go and Zen). Takes priority over the stored one. |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Credentials of the decision model (see [Decision model](#decision-model-cloudflare-clef)). Take priority over the stored ones. |
 | `XDG_CONFIG_HOME` | Base of the global config and the plugins (`$XDG_CONFIG_HOME/crest/`). Only used if absolute; also honoured on Windows, where the default is `%APPDATA%`. |
 | `XDG_DATA_HOME` | Base of `sessions.db`, `mcp-trust.json` and `plugin-trust.json` (`$XDG_DATA_HOME/crest/`). Only used if absolute; also honoured on Windows, where the default is `%LOCALAPPDATA%`. |
-| `CREST_PLUGIN_<PLUGIN>_<NAME>` | A plugin secret, read by `app.secret("<name>")` before the keyring (see [Plugin capabilities and secrets](#plugin-capabilities-and-secrets)). Never passed to the programs crest runs. |
-| `CREST_KEYRING` | `off` never touches the system keyring: keys come from the environment only, and `/login` and `crest secret set` cannot store one. For builds the keyring does not trust (see [development.md](development.md#the-macos-keychain-and-your-own-builds)). |
+| `CREST_PLUGIN_<PLUGIN>_<NAME>` | A plugin secret, read by `app.secret("<name>")` before the secrets file (see [Plugin capabilities and secrets](#plugin-capabilities-and-secrets)). Never passed to the programs crest runs. |
+| `CREST_SECRETS` | `off` never touches the secrets file: keys come from the environment only, and `/login` and `crest secret set` cannot store one. The tests run so (see [development.md](development.md#the-secrets-file-and-the-tests)). `CREST_KEYRING=off`, its name until 0.22, still works. |
+| `CREST_SECRETS_FILE` | Absolute path of another secrets file, instead of `secrets.enc` in the data directory. |
 | `CREST_LOG` | Log filter in `tracing`'s `EnvFilter` syntax, for example `info`, `debug` or `warn,lua=info`. Defaults to `warn,rmcp::transport::worker=off` (the MCP transport's connection errors show in `/mcp` instead). The log goes to stderr. |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Enable trace export to Langfuse, **only in a binary built with `--features langfuse`**. Both are needed: if one is missing, crest shows a notice and does not export. |
 | `LANGFUSE_HOST` | Langfuse instance. Defaults to `https://cloud.langfuse.com`. |

@@ -30,7 +30,7 @@ type ModelPorts = (
 );
 
 /// The model and its catalog: the overrides, or every provider with a key
-/// in the environment or the keyring (Anthropic; OpenCode Go and Zen),
+/// in the environment or the secrets file (Anthropic; OpenCode Go and Zen),
 /// routed by the prefix of each model id (`app.opt.providers`).
 /// Asks OpenCode what `key` may use and saves the answer in the
 /// preferences at `path`, unless nothing could be found out (offline): then

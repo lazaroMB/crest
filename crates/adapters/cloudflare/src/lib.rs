@@ -20,26 +20,26 @@ use serde_json::{Map, Value, json};
 
 /// Cloudflare's API.
 pub const DEFAULT_BASE_URL: &str = "https://api.cloudflare.com/client/v4";
-/// Environment variable and keyring entry (service `crest`) of the token.
+/// Environment variable and secrets file entry of the token.
 pub const TOKEN_NAME: &str = "CLOUDFLARE_API_TOKEN";
-/// Environment variable and keyring entry (service `crest`) of the
+/// Environment variable and secrets file entry of the
 /// account id.
 pub const ACCOUNT_NAME: &str = "CLOUDFLARE_ACCOUNT_ID";
 /// Longest error text kept from a response.
 const MAX_ERROR_CHARS: usize = 300;
 
-/// `name` from the environment, else from the keyring (service `crest`).
-/// The keyring call may block (D-Bus, Keychain): call this through
+/// `name` from the environment, else from the secrets file.
+/// Reading the secrets file may block: call this through
 /// `spawn_blocking`.
 #[must_use]
-pub fn secret_from_env_or_keyring(name: &str) -> Option<String> {
+pub fn secret_from_env_or_store(name: &str) -> Option<String> {
     if let Ok(value) = std::env::var(name)
         && !value.trim().is_empty()
     {
         return Some(value.trim().to_owned());
     }
     platform::secrets::get(name)
-        .inspect_err(|err| tracing::debug!(error = %err, name, "keyring unavailable"))
+        .inspect_err(|err| tracing::debug!(error = %err, name, "secrets file unavailable"))
         .ok()?
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())

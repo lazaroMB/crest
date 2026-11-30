@@ -3,7 +3,7 @@
 //! Ignored by default and run with `make test-live`
 //! (`ANTHROPIC_LIVE_TEST=1 cargo test --workspace -- --ignored live`).
 //! They need `ANTHROPIC_API_KEY` in the environment or the key in the
-//! system keyring; without `ANTHROPIC_LIVE_TEST=1` or without a key they
+//! secrets file; without `ANTHROPIC_LIVE_TEST=1` or without a key they
 //! print why and pass. They spend a few cents on `claude-haiku-5-5`.
 
 use adapter_anthropic::{AnthropicLlm, ClientConfig};

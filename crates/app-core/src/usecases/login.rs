@@ -1,5 +1,5 @@
 //! `/login` and `/logout`: the API key of each account (Anthropic,
-//! OpenCode) stored in the system keyring.
+//! OpenCode) stored in crest's secrets file.
 //!
 //! `/login` checks the key with the provider before storing it: a rejected
 //! key is never stored, and one that cannot be checked (no network) is
@@ -25,7 +25,7 @@ pub fn key_prompt(account: Account) -> &'static str {
 ///
 /// # Errors
 ///
-/// When the key is malformed or rejected, or the keyring fails.
+/// When the key is malformed or rejected, or the secrets file cannot be written.
 pub async fn login(port: &dyn ApiKeyPort, account: Account, key: &str) -> Result<String, String> {
     let key = key.trim();
     if key.is_empty() {
@@ -40,9 +40,9 @@ pub async fn login(port: &dyn ApiKeyPort, account: Account, key: &str) -> Result
     };
     port.save(account, key)
         .await
-        .map_err(|err| format!("could not store the key in the system keyring: {err}"))?;
+        .map_err(|err| format!("could not store the key in crest's secrets file: {err}"))?;
     let name = account.display_name();
-    let mut message = format!("{name} API key stored in the system keyring");
+    let mut message = format!("{name} API key stored in crest's secrets file");
     if let Some(warning) = warning {
         message = format!("{message}; {warning}");
     }
@@ -58,17 +58,17 @@ pub async fn login(port: &dyn ApiKeyPort, account: Account, key: &str) -> Result
 ///
 /// # Errors
 ///
-/// When the keyring fails.
+/// When the secrets file cannot be written.
 pub async fn logout(port: &dyn ApiKeyPort, account: Account) -> Result<String, String> {
     let deleted = port
         .delete(account)
         .await
-        .map_err(|err| format!("could not delete the key from the system keyring: {err}"))?;
+        .map_err(|err| format!("could not delete the key from crest's secrets file: {err}"))?;
     let name = account.display_name();
     let mut message = if deleted {
-        format!("{name} API key deleted from the system keyring")
+        format!("{name} API key deleted from crest's secrets file")
     } else {
-        format!("no {name} API key was stored in the system keyring")
+        format!("no {name} API key was stored in crest's secrets file")
     };
     if let Some(var) = port.env_override(account) {
         message.push_str(&format!("; {var} is still set, so crest keeps using it"));
@@ -77,31 +77,39 @@ pub async fn logout(port: &dyn ApiKeyPort, account: Account) -> Result<String, S
 }
 
 /// `/logout` without an account: deletes the stored key of every account.
+/// A key that cannot be deleted does not stop the others: the message
+/// names it after what was deleted.
 ///
 /// # Errors
 ///
-/// When the keyring fails.
+/// When no key was deleted and at least one could not be.
 pub async fn logout_all(port: &dyn ApiKeyPort) -> Result<String, String> {
     let mut deleted = Vec::new();
+    let mut failed = Vec::new();
     let mut env = Vec::new();
     for account in Account::ALL {
-        if port
-            .delete(account)
-            .await
-            .map_err(|err| format!("could not delete the key from the system keyring: {err}"))?
-        {
-            deleted.push(account.display_name());
+        match port.delete(account).await {
+            Ok(true) => deleted.push(account.display_name()),
+            Ok(false) => {}
+            Err(err) => failed.push(format!("{} ({err})", account.display_name())),
         }
         env.extend(port.env_override(account));
     }
+    let failures = format!("could not delete the key of {}", failed.join(", "));
+    if deleted.is_empty() && !failed.is_empty() {
+        return Err(format!("{failures} from crest's secrets file"));
+    }
     let mut message = if deleted.is_empty() {
-        "no API key was stored in the system keyring".to_owned()
+        "no API key was stored in crest's secrets file".to_owned()
     } else {
         format!(
-            "API keys deleted from the system keyring: {}",
+            "API keys deleted from crest's secrets file: {}",
             deleted.join(", ")
         )
     };
+    if !failed.is_empty() {
+        message.push_str(&format!("; {failures}"));
+    }
     if !env.is_empty() {
         message.push_str(&format!(
             "; {} still set, so crest keeps using it",
@@ -127,7 +135,7 @@ mod tests {
         let keys = FakeKeys::new(KeyCheck::Valid);
         let message = block(login(&keys, ANTHROPIC, "  sk-ant-good  ")).unwrap();
         assert_eq!(keys.stored(), Some("sk-ant-good".to_owned()));
-        assert_eq!(message, "Anthropic API key stored in the system keyring");
+        assert_eq!(message, "Anthropic API key stored in crest's secrets file");
     }
 
     #[test]
@@ -173,7 +181,7 @@ mod tests {
         let keys = FakeKeys::new(KeyCheck::Valid);
         assert_eq!(
             block(logout(&keys, ANTHROPIC)).unwrap(),
-            "no Anthropic API key was stored in the system keyring"
+            "no Anthropic API key was stored in crest's secrets file"
         );
     }
 
@@ -182,7 +190,7 @@ mod tests {
         let keys = FakeKeys::new(KeyCheck::Valid);
         block(login(&keys, ANTHROPIC, "sk-ant-x")).unwrap();
         let message = block(login(&keys, Account::OpenCode, "oc-key")).unwrap();
-        assert_eq!(message, "OpenCode API key stored in the system keyring");
+        assert_eq!(message, "OpenCode API key stored in crest's secrets file");
         assert_eq!(
             keys.stored_for(Account::OpenCode),
             Some("oc-key".to_owned())
@@ -197,23 +205,44 @@ mod tests {
         let keys = FakeKeys::new(KeyCheck::Valid);
         assert_eq!(
             block(logout_all(&keys)).unwrap(),
-            "no API key was stored in the system keyring"
+            "no API key was stored in crest's secrets file"
         );
         block(login(&keys, ANTHROPIC, "sk-ant-x")).unwrap();
         block(login(&keys, Account::OpenCode, "oc-key")).unwrap();
         assert_eq!(
             block(logout_all(&keys)).unwrap(),
-            "API keys deleted from the system keyring: Anthropic, OpenCode"
+            "API keys deleted from crest's secrets file: Anthropic, OpenCode"
         );
         assert_eq!(keys.stored_for(Account::OpenCode), None);
         assert_eq!(keys.stored(), None);
     }
 
     #[test]
-    fn keyring_failures_are_reported() {
+    fn store_failures_are_reported() {
         let keys = FakeKeys::new(KeyCheck::Valid).failing();
         let err = block(login(&keys, ANTHROPIC, "sk-ant-x")).unwrap_err();
-        assert!(err.contains("system keyring"), "{err}");
+        assert!(err.contains("secrets file"), "{err}");
         assert!(block(logout(&keys, ANTHROPIC)).is_err());
+        let err = block(logout_all(&keys)).unwrap_err();
+        assert!(
+            err.contains("Anthropic") && err.contains("OpenCode"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn a_key_that_cannot_be_deleted_does_not_keep_the_others() {
+        let keys = FakeKeys::new(KeyCheck::Valid);
+        block(login(&keys, ANTHROPIC, "sk-ant-x")).unwrap();
+        block(login(&keys, Account::OpenCode, "oc-key")).unwrap();
+        let keys = keys.failing_for(ANTHROPIC);
+        let message = block(logout_all(&keys)).unwrap();
+        assert_eq!(
+            message,
+            "API keys deleted from crest's secrets file: OpenCode; \
+             could not delete the key of Anthropic (no secrets file)"
+        );
+        assert_eq!(keys.stored_for(Account::OpenCode), None);
+        assert_eq!(keys.stored(), Some("sk-ant-x".to_owned()));
     }
 }

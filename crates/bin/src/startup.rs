@@ -7,9 +7,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapter_anthropic::ApiKey;
-use adapter_cloudflare::{ACCOUNT_NAME, ClefClient, TOKEN_NAME, secret_from_env_or_keyring};
+use adapter_cloudflare::{ACCOUNT_NAME, ClefClient, TOKEN_NAME, secret_from_env_or_store};
 use adapter_shell::RtkRewriter;
-use adapter_web::{CurlWeb, brave_key_from_env_or_keyring};
+use adapter_web::{CurlWeb, brave_key_from_env_or_store};
 use application::decide::{DECISION_OPTION, Decider, DecisionOptions};
 use application::ports::decision::DecisionPort;
 use application::ports::events::{DomainEvent, EventSink, NoticeLevel};
@@ -30,7 +30,7 @@ use domain::workspace::{SensitivePathRules, WorkspaceRoot};
 /// How long the catalog may take before startup goes on without it.
 pub const CATALOG_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Which secrets startup reads from the environment or the keyring.
+/// Which secrets startup reads from the environment or the secrets file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SecretsWanted {
     /// The API keys of the model providers (not with a scripted model).
@@ -68,25 +68,27 @@ impl SecretsWanted {
         }
     }
 
-    /// Reads them. Call it off the async runtime: the keyring may block
-    /// (D-Bus, Keychain). One task reads them all, so a locked keyring
-    /// asks to be unlocked once.
+    /// Reads them. Call it off the async runtime: the secrets file is
+    /// read from disk, and its key may need a program started once.
     #[must_use]
     pub fn read(self) -> StartupSecrets {
         let mut secrets = StartupSecrets::default();
+        let read_any = self.models || self.decision.is_some() || self.brave;
         if self.models {
-            secrets.anthropic = ApiKey::from_env_or_keyring().ok();
+            secrets.anthropic = ApiKey::from_env_or_store().ok();
             secrets.opencode = crate::credentials::stored_key(Account::OpenCode);
         }
         if let Some(account) = self.decision {
             secrets.decision = Some((
-                secret_from_env_or_keyring(TOKEN_NAME),
-                account.or_else(|| secret_from_env_or_keyring(ACCOUNT_NAME)),
+                secret_from_env_or_store(TOKEN_NAME),
+                account.or_else(|| secret_from_env_or_store(ACCOUNT_NAME)),
             ));
         }
         if self.brave {
-            secrets.brave = brave_key_from_env_or_keyring();
+            secrets.brave = brave_key_from_env_or_store();
         }
+        secrets.unreadable =
+            read_any && platform::secrets::health() == platform::secrets::Health::Undecryptable;
         secrets
     }
 }
@@ -102,7 +104,13 @@ pub struct StartupSecrets {
     pub decision: Option<(Option<String>, Option<String>)>,
     /// The Brave key.
     pub brave: Option<String>,
+    /// There is a secrets file and it does not open on this machine.
+    pub unreadable: bool,
 }
+
+/// What crest says when the secrets file does not open.
+pub const UNREADABLE_SECRETS: &str = "the keys stored in crest's secrets file cannot be read on \
+     this machine (the file is from another machine or home directory, or damaged)";
 
 /// Loads the global and workspace `init.lua` through `host`. Problems in
 /// single files stay in [`LoadedConfig::errors`] (each one an `Error`
@@ -352,7 +360,7 @@ pub async fn validate_models(
 
 /// The decision model of `app.opt.decision`: `port` when given (tests),
 /// else Clef on Cloudflare when its token and account are set (`secrets`,
-/// from the environment or the keyring: see [`SecretsWanted`]). Without
+/// from the environment or the secrets file: see [`SecretsWanted`]). Without
 /// them crest works as before; a warning says so only when
 /// `app.opt.decision` asks for it.
 pub fn decider(
@@ -379,7 +387,7 @@ pub fn decider(
         if configured {
             warnings.push(format!(
                 "app.opt.{DECISION_OPTION} is set but {TOKEN_NAME} or {ACCOUNT_NAME} is missing \
-                 (environment or keyring entry crest / …); the decision model is off"
+                 (environment or crest's secrets file); the decision model is off"
             ));
         }
         return (Decider::none(), warnings);
@@ -427,7 +435,7 @@ pub async fn web_tools(
         if key.is_none() {
             warnings.push(
                 "app.opt.web.backend is \"brave\" but there is no key (BRAVE_API_KEY or the \
-                 keyring entry crest / BRAVE_API_KEY); searching with DuckDuckGo"
+                 secrets file entry BRAVE_API_KEY); searching with DuckDuckGo"
                     .to_owned(),
             );
             options.backend = SearchBackend::DuckDuckGo;

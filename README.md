@@ -13,7 +13,7 @@ every number comes from an engine, and three commands take a problem from resear
 ![Rust](https://img.shields.io/badge/rust-1.99%2B-orange?logo=rust)
 ![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey)
 ![Models](https://img.shields.io/badge/models-Claude%20%7C%20OpenCode-8a63d2)
-![Release](https://img.shields.io/badge/release-v0.22.0-d9604a)
+![Release](https://img.shields.io/badge/release-v0.23.0-d9604a)
 ![Status](https://img.shields.io/badge/status-work%20in%20progress-yellow)
 
 <img src="assets/screenshots/hero.png" alt="crest finding a bug, fixing it, running the tests and charting their timings" width="900">
@@ -63,9 +63,9 @@ You can also download `crest-<version>-x86_64-pc-windows-msvc-setup.exe` from th
 curl -fsSL https://raw.githubusercontent.com/lazaroMB/crest/main/scripts/install.sh | sh
 ```
 
-It downloads the [latest release](https://github.com/lazaroMB/crest/releases/latest), checks its checksum and installs crest as an app: in the app menu on Linux (GNOME, KDE and other XDG desktops), in `~/Applications` on macOS (Launchpad, Spotlight, Dock), plus the `crest` command in `~/.local/bin`. `sh -s -- --version v0.22.0` picks a release, `--uninstall` removes it. The release tarballs carry the same script: extract one and run `./install.sh`.
+It downloads the [latest release](https://github.com/lazaroMB/crest/releases/latest), checks its checksum and installs crest as an app: in the app menu on Linux (GNOME, KDE and other XDG desktops), in `~/Applications` on macOS (Launchpad, Spotlight, Dock), plus the `crest` command in `~/.local/bin`. `sh -s -- --version v0.23.0` picks a release, `--uninstall` removes it. The release tarballs carry the same script: extract one and run `./install.sh`.
 
-Opened from the app menu or the Dock, crest gets the environment of your login shell (`~/.zprofile`, `~/.profile`), not the one of `~/.zshrc`: keep the API key in the keyring (below).
+Opened from the app menu or the Dock, crest gets the environment of your login shell (`~/.zprofile`, `~/.profile`), not the one of `~/.zshrc`: store the API key with `/login` (below).
 
 **From source** (Rust 1.99+):
 
@@ -75,7 +75,7 @@ make deps       # installs what is missing: rg, fzf, the GPUI libraries...
 make install    # the same app install, from your build (make uninstall removes it)
 ```
 
-Then open crest and give it an Anthropic or an OpenCode key: without one the window asks for it (or run `/login`; see [Claude and OpenCode](#claude-and-opencode)). The key is stored in the system keyring (GNOME Keyring, KWallet, the macOS Keychain or the Windows Credential Manager). From a terminal you can also store it yourself or use the environment:
+Then open crest and give it an Anthropic or an OpenCode key: without one the window asks for it (or run `/login`; see [Claude and OpenCode](#claude-and-opencode)). The key is stored in crest's encrypted secrets file, which never asks for a password. From a terminal you can also store it yourself or use the environment:
 
 ```bash
 crest secret set ANTHROPIC_API_KEY   # asks for the key without showing it (OPENCODE_API_KEY likewise)
@@ -104,13 +104,13 @@ crest --headless --research "add() returns the difference for negative numbers"
 
 Opening crest again in the same directory resumes the last chat of that project; the sidebar opens any other, and `crest --new` starts a fresh one. Every flag is in [the command line](docs/usage.md#command-line).
 
-## New in v0.22.0
+## New in v0.23.0
 
-What changed since v0.21.0, each with its section below:
+What changed since v0.22.0, each with its section below:
 
-- **Start typing right away**: `crest` without a directory opens a new Wild Chat instead of the project picker; `/project` (or `crest --pick`) opens a project when you want one → [Your chats and your projects](#your-chats-and-your-projects).
-- **A key dialog like the welcome tour**, with a **Save key** button, and **Log out** in the prompt's `+` menu → [Claude and OpenCode](#claude-and-opencode).
-- **Fewer password dialogs on macOS**: each key is read from the system keyring once per run, and `crest secret set` stores keys from crest itself, so the Keychain trusts it → [Claude and OpenCode](#claude-and-opencode) · [configuration](docs/configuration.md#model-providers-and-api-keys).
+- **No password dialogs**: API keys, plugin secrets and MCP tokens live in one encrypted file whose key is derived from your machine, not in the system keyring; nothing is stored in the clear and your own builds read it without a signature → [Claude and OpenCode](#claude-and-opencode) · [the secrets file](docs/configuration.md#the-secrets-file).
+- **Coming from v0.22**: the keys in the system keyring are no longer read; run `/login` once (and `/mcp login <name>` for OAuth servers) → [the secrets file](docs/configuration.md#the-secrets-file).
+- **`/logout` finishes the job**: it deletes every account it can and reports the one that failed, instead of stopping there → [Claude and OpenCode](#claude-and-opencode).
 
 **Contents**: [Why crest](#why-crest) · [Your chats and your projects](#your-chats-and-your-projects) · [Your AGENTS.md, rules and skills](#your-agentsmd-rules-and-skills-as-they-are) · [Documents beside the chat](#documents-beside-the-chat) · [A timeline, not a transcript](#a-timeline-not-a-transcript) · [Blocks for technical work](#blocks-for-technical-work) · [Numbers you can verify](#numbers-you-can-verify) · [From a problem to a Spec to commits](#from-a-problem-to-a-spec-to-commits) · [You approve every change](#you-approve-every-change) · [Open anything](#open-anything) · [Smart routing, smaller bills](#smart-routing-smaller-bills) · [Connect any MCP server](#connect-any-mcp-server) · [Make it yours](#make-it-yours) · [Claude and OpenCode](#claude-and-opencode) · [Everything in one place](#everything-in-one-place) · [Documentation](#documentation) · [Built with](#built-with) · [Vision and roadmap](#vision-and-roadmap) · [Status and license](#status-and-license)
 
@@ -276,7 +276,7 @@ app.mcp.add("linear", { url = "https://mcp.linear.app/mcp" })
 ```
 
 - Or skip the Lua: `/mcp` (`Ctrl+G S`) opens the **MCP servers manager**, a window that adds, edits, tests, logs in, turns on or off and removes servers while crest runs, saving them in `~/.config/crest/mcp.json` or `<workspace>/.crest/mcp.json`. [The manager](docs/usage.md#mcp-servers-mcp).
-- `/mcp` shows every server, its state and the next step; `/mcp tools <name>` lists what the model sees, `/mcp login <name>` signs in through the browser and keeps the tokens in the system keyring, and `restart`, `enable`, `disable` and `logout` do what they say.
+- `/mcp` shows every server, its state and the next step; `/mcp tools <name>` lists what the model sees, `/mcp login <name>` signs in through the browser and keeps the tokens in crest's secrets file, and `restart`, `enable`, `disable` and `logout` do what they say.
 - Their tools go through the same approvals as the builtin ones: `effect = "read"` lets a server run without asking.
 - Servers declared in a workspace's `.crest/init.lua` do not start until you approve them with `/mcp trust <name>` (or `crest --trust-mcp <name>`), which starts them right away, and ask again if their command or URL changes.
 - Tool names and schemas are adapted to each provider, so the same server works with Claude and with the OpenCode models.
@@ -299,7 +299,7 @@ Configuration and plugins are Lua, with Neovim-style key notation; keys alone al
 | Forms | Ask the user a typed form and wait for the answer | [`app.ask`](docs/plugins.md#appask-forms) |
 | Modals | Windows over crest with images, CSV tables, charts and documents | [`app.modal`](docs/plugins.md#appmodal-modal-windows) |
 | MCP servers | Bundle the servers your plugin needs | [`app.mcp`](docs/plugins.md#appmcp-mcp-servers) |
-| APIs, programs, secrets | HTTP requests, command-line programs and keyring secrets, once you approve them | [Capabilities](docs/plugins.md#capabilities) |
+| APIs, programs, secrets | HTTP requests, command-line programs and stored secrets, once you approve them | [Capabilities](docs/plugins.md#capabilities) |
 
 Every view of the window is built from one **design system**: color tokens and 13 shape tokens (spacing, radii, text sizes) that a theme can set, ten kit components, and a lint that keeps hand-made colors out of the code ([design-system.md](docs/design-system.md#tokens) · [components](docs/design-system.md#components-uikit) · [the rules](docs/design-system.md#rules)).
 
@@ -366,7 +366,7 @@ crest speaks to two model accounts, each with its own key, and can use both at o
 | **Anthropic** | The Claude family, with built-in roles tuned for each job | `claude-sonnet-5-5`, `opus`, `haiku`... (no prefix) | `ANTHROPIC_API_KEY`, pay per token |
 | **OpenCode** | **Go** (flat-rate subscription) and **Zen** (pay as you go): GLM, Kimi, DeepSeek, Qwen, MiniMax, GPT, Claude and more | `opencode-go:glm-5.3`, `opencode-zen:claude-sonnet-5-5` | `OPENCODE_API_KEY`, one key for both |
 
-`/login` opens the key dialog (`Tab` switches the account, `/login opencode` opens it on OpenCode). crest checks the key with the provider and stores it in the system keyring, never in a file; `/logout` deletes it. The account you log in to last becomes the **default provider**, the one that serves model ids without a prefix. `/model` (or `Ctrl+G m`) opens a popup with every model your accounts can use. These are the only providers today (Anthropic, OpenCode Go and OpenCode Zen; `app.opt.providers.opencode` takes a `base_url` and the wire `formats`); local models are on the [roadmap](#vision-and-roadmap).
+`/login` opens the key dialog (`Tab` switches the account, `/login opencode` opens it on OpenCode). crest checks the key with the provider and stores it encrypted in its secrets file, never in the clear; `/logout` deletes it. The account you log in to last becomes the **default provider**, the one that serves model ids without a prefix. `/model` (or `Ctrl+G m`) opens a popup with every model your accounts can use. These are the only providers today (Anthropic, OpenCode Go and OpenCode Zen; `app.opt.providers.opencode` takes a `base_url` and the wire `formats`); local models are on the [roadmap](#vision-and-roadmap).
 
 ### Claude
 

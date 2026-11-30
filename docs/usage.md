@@ -156,8 +156,8 @@ You can redefine, add or remove mappings with `app.keymap.set` and `app.keymap.d
 | `/clear` | Starts a new session with an empty timeline. The previous one stays saved. Does not work while a turn is running. |
 | `/modal close` | Closes the front [plugin modal](#plugin-modals). |
 | `/project` | Goes back to the [project picker](#opening-a-project); this project closes once you choose another one, and `Esc` or **Back** returns to it. Not while a turn or command runs. |
-| `/login [anthropic\|opencode]` | Asks for the API key of Anthropic or OpenCode (`Tab` switches) in a masked field on a card like the welcome tour's, checks it, stores it in the system keyring and restarts the agent (it also opens by itself when there is no key). `Enter` or **Save key** submits; `Esc`, **Cancel** or the `×` closes it, also while the key is being checked; a check with no answer in 30 s fails with a message. See [configuration.md](configuration.md#model-providers-and-api-keys). |
-| `/logout [anthropic\|opencode]` | Deletes the API key of that account (of every account without an argument) from the system keyring and restarts the agent. **Log out** in the `+` menu of the prompt does the same for every account. |
+| `/login [anthropic\|opencode]` | Asks for the API key of Anthropic or OpenCode (`Tab` switches) in a masked field on a card like the welcome tour's, checks it, stores it in crest's encrypted secrets file and restarts the agent (it also opens by itself when there is no key). `Enter` or **Save key** submits; `Esc`, **Cancel** or the `×` closes it, also while the key is being checked; a check with no answer in 30 s fails with a message. See [configuration.md](configuration.md#model-providers-and-api-keys). |
+| `/logout [anthropic\|opencode]` | Deletes the API key of that account (of every account without an argument) from crest's secrets file and restarts the agent. **Log out** in the `+` menu of the prompt does the same for every account. |
 | `/!<command> [args]`, `/! <command>` | Runs a [shell command](#shell-commands-) in the workspace. |
 | `/open @<path>` | Shows a workspace file in a modal ([Opening files](#opening-files-open-path)). |
 | `/agent [explore\|plan] <what to do>` | Sends a job to a background agent (also `& <what to do>`). You keep chatting while it works; its report reaches the chat when it ends. See [Background agents](#background-agents-agent-and-). |
@@ -603,7 +603,7 @@ crest [OPTIONS] [DIR]
 | `--trust-plugin <NAME>` | name | Approves the capabilities (network, shell) that plugin `NAME` declares, activates them in this run and remembers them until the declaration changes. Can be repeated. |
 | `-h`, `--help` / `-V`, `--version` | — | Help / version. |
 
-`crest secret set <NAME>`, `crest secret delete <NAME>` and `crest secret list` manage the keys crest keeps in the system keyring, without opening the window: see [configuration.md](configuration.md#model-providers-and-api-keys). A directory called `secret` is opened as `crest ./secret`.
+`crest secret set <NAME>`, `crest secret delete <NAME>` and `crest secret list` manage the keys crest keeps in its secrets file, without opening the window: see [configuration.md](configuration.md#model-providers-and-api-keys). A directory called `secret` is opened as `crest ./secret`.
 
 Examples:
 

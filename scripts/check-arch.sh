@@ -43,7 +43,7 @@ set -f # no pathname globbing: IO_CRATES holds patterns such as opentelemetry*
 # production code to them. futures, async-trait, tracing (the facade) and the
 # like are pure and allowed.
 IO_CRATES="tokio reqwest reqwest-eventsource hyper gpui gpui-component mlua
-rusqlite sqlx rmcp notify keyring opentelemetry* tracing-opentelemetry"
+rusqlite sqlx rmcp notify opentelemetry* tracing-opentelemetry"
 
 manifest="${CHECK_ARCH_MANIFEST:-}"
 

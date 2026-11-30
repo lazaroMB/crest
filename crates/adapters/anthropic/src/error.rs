@@ -8,7 +8,7 @@ use crate::wire::ApiError;
 
 /// Message of [`LlmError::Auth`]. Never includes the key itself.
 pub const AUTH_HINT: &str = "ANTHROPIC_API_KEY is invalid or missing; export a valid key \
-     in ANTHROPIC_API_KEY or store it in the system keyring (service \"crest\")";
+     in ANTHROPIC_API_KEY or store it in crest's secrets file";
 
 /// Converts an API error to an [`LlmError`].
 ///
