@@ -13,12 +13,12 @@ pub struct Args {
     #[command(subcommand)]
     pub command: Option<Command>,
 
-    /// Workspace to open. Without it the window starts in the project
-    /// picker; headless runs use the current directory.
+    /// Workspace to open. Without it the window starts in a new chat with
+    /// no directory; headless runs use the current directory.
     #[arg(value_name = "DIR", conflicts_with = "workspace")]
     pub dir: Option<PathBuf>,
 
-    /// Opens the window in the project picker (the default without DIR).
+    /// Opens the window in the project picker instead of a chat.
     #[arg(long, conflicts_with_all = ["dir", "workspace", "headless"])]
     pub pick: bool,
 
@@ -185,11 +185,11 @@ impl Args {
         self.workspace.as_ref().or(self.dir.as_ref())
     }
 
-    /// Whether the window starts in the project picker: `--pick`, or no
-    /// workspace on the command line.
+    /// Whether the window starts in the project picker: only with
+    /// `--pick`. Without a workspace it starts in a chat with no directory.
     #[must_use]
     pub fn wants_picker(&self) -> bool {
-        self.pick || self.workspace_dir().is_none()
+        self.pick
     }
 }
 
@@ -247,10 +247,10 @@ mod tests {
     }
 
     #[test]
-    fn no_arguments_opens_the_project_picker() {
+    fn no_arguments_open_a_chat_and_not_the_project_picker() {
         let args = parse(&[]).unwrap();
         assert_eq!(args.workspace_dir(), None);
-        assert!(args.wants_picker());
+        assert!(!args.wants_picker());
         assert_eq!(args.headless, None);
         assert!(!args.yes);
     }

@@ -6,6 +6,7 @@
 //! theme's `shape` table reaches every view built from these.
 
 pub mod button;
+pub mod card;
 pub mod chip;
 pub mod header;
 pub mod tokens;

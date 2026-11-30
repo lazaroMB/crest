@@ -850,3 +850,56 @@ fn the_picker_opens_a_project_and_slash_project_goes_back(cx: &mut TestAppContex
     }
     assert!(weak.upgrade().is_none(), "the session was dropped");
 }
+
+#[gpui::test]
+fn without_a_directory_the_window_starts_in_a_new_chat_with_none(cx: &mut TestAppContext) {
+    use application::ports::store::ProjectStorePort as _;
+    use clap::Parser as _;
+
+    cx.executor().allow_parking();
+    cx.update(gpui_component::init);
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("sessions.db");
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let overrides = || Overrides {
+        llm: Some(Arc::new(ScriptedLlm::new(Vec::new()))),
+        config_sources: Some(ConfigSources::default()),
+        db_path: Some(db.clone()),
+        ..Overrides::default()
+    };
+    // What `gui::run` does with no argument.
+    let args = crest::args::Args::try_parse_from(["crest"]).unwrap();
+    assert!(!args.wants_picker());
+    let config = Config::for_window(&args);
+    let parts = session_parts(&config, overrides(), runtime.handle()).unwrap();
+    assert_eq!(parts.workspace_dir, None, "the chat has no directory");
+    let start = parts.workspace_dir.clone().unwrap_or(config.workspace);
+    let launcher = Arc::new(crest::gui::Launcher::new(
+        args,
+        overrides(),
+        runtime.handle().clone(),
+    ));
+    let slot = Rc::new(RefCell::new(None));
+    let out = slot.clone();
+    let (_host, cx) = cx.add_window_view(move |window, cx| {
+        let workbench =
+            ui::workbench::Workbench::new_with_session(launcher, parts, start, window, cx);
+        *out.borrow_mut() = Some(workbench.clone());
+        WorkbenchHost(workbench)
+    });
+    cx.run_until_parked();
+    let workbench = slot.borrow_mut().take().unwrap();
+    workbench.read_with(cx, |w, _| {
+        assert!(w.session().is_some(), "a chat is open, ready to type");
+        assert!(w.project_picker().is_none());
+    });
+    // Starting leaves nothing behind: the chat is saved with its first turn.
+    let store = SqliteSessionStore::open(&db).unwrap();
+    let saved = runtime.block_on(store.list("")).unwrap();
+    assert!(saved.is_empty(), "an empty chat was saved: {saved:?}");
+    assert!(runtime.block_on(store.projects()).unwrap().is_empty());
+}

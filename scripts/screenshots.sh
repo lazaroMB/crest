@@ -64,6 +64,7 @@ declare -A scenes=(
     [sidebar]="showcase --scene sidebar"
     [tour]="showcase --scene tour"
     [menu]="showcase --scene menu"
+    [login]="showcase --scene login"
     [info]="showcase --scene info"
     [picker]="showcase --scene picker"
     [permissions]="showcase --scene permissions"

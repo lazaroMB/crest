@@ -3,8 +3,8 @@
 //! like is in [`super::mode_view`].
 //!
 //! The button opens a menu above the prompt with the modes, two inserts
-//! (`@` a workspace file, `/` a command) and the MCP servers manager. In
-//! the menu `Up`/`Down` choose,
+//! (`@` a workspace file, `/` a command), the MCP servers manager and
+//! **Log out**. In the menu `Up`/`Down` choose,
 //! `Enter` picks and `Esc` closes it; any other key closes it and is typed.
 //! `prompt.mode` ([`PROMPT_MODE_ACTION`]) cycles the modes from the
 //! keyboard, and typing `@` or `/` does what the inserts do.
@@ -122,10 +122,13 @@ pub enum MenuEntry {
     Doc,
     /// Open the MCP servers manager (`/mcp`).
     Mcp,
+    /// Delete the stored API keys (`/logout`).
+    Logout,
 }
 
-/// The rows of the menu: the modes, the inserts, then the manager.
-pub const MENU: [MenuEntry; 7] = [
+/// The rows of the menu: the modes, the inserts, then the manager and the
+/// log out.
+pub const MENU: [MenuEntry; 8] = [
     MenuEntry::Mode(ChatMode::Chat),
     MenuEntry::Mode(ChatMode::Research),
     MenuEntry::Mode(ChatMode::Deep),
@@ -133,6 +136,7 @@ pub const MENU: [MenuEntry; 7] = [
     MenuEntry::Insert('/'),
     MenuEntry::Doc,
     MenuEntry::Mcp,
+    MenuEntry::Logout,
 ];
 
 impl MenuEntry {
@@ -146,7 +150,15 @@ impl MenuEntry {
             Self::Insert(_) => ("Command", "/"),
             Self::Doc => ("Document", "/doc"),
             Self::Mcp => ("MCP servers", "/mcp"),
+            Self::Logout => ("Log out", "/logout"),
         }
+    }
+
+    /// Whether the row takes something away (the stored keys): drawn in
+    /// the danger color.
+    #[must_use]
+    pub fn is_destructive(self) -> bool {
+        self == Self::Logout
     }
 }
 
@@ -250,6 +262,7 @@ impl InputView {
             MenuEntry::Insert(c) => self.insert_text(&c.to_string(), window, cx),
             MenuEntry::Doc => self.insert_text("/doc ", window, cx),
             MenuEntry::Mcp => cx.emit(InputEvent::Command("mcp".into())),
+            MenuEntry::Logout => cx.emit(InputEvent::Command("logout".into())),
         }
     }
 }
@@ -294,9 +307,12 @@ mod tests {
                 ("File from the workspace", "@"),
                 ("Command", "/"),
                 ("Document", "/doc"),
-                ("MCP servers", "/mcp")
+                ("MCP servers", "/mcp"),
+                ("Log out", "/logout")
             ]
         );
+        let destructive: Vec<_> = MENU.into_iter().filter(|e| e.is_destructive()).collect();
+        assert_eq!(destructive, [MenuEntry::Logout]);
     }
 
     #[test]
@@ -306,7 +322,7 @@ mod tests {
         assert_eq!(control.press(&key(KeyCode::Down)), Press::Pass, "closed");
         control.toggle();
         assert_eq!(control.press(&key(KeyCode::Up)), Press::Taken);
-        assert_eq!(control.menu, Some(6), "wraps around");
+        assert_eq!(control.menu, Some(7), "wraps around");
         for _ in 0..3 {
             control.press(&key(KeyCode::Down));
         }

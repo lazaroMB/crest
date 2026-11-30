@@ -1,11 +1,12 @@
 //! The `/login` dialog: a masked field for the API key of one account
-//! (Anthropic or OpenCode); `Tab` or a click on its tab switches the account.
+//! (Anthropic or OpenCode); `Tab` or a click on its pill switches the
+//! account. It is drawn as the welcome tour's card ([`crate::kit::card`]).
 //!
 //! The key goes straight from this field to the controller
 //! ([`SessionController::login`](crate::session::SessionController::login)):
 //! it never passes through the prompt, so it is not added to the prompt
-//! history nor shown in the timeline. `Enter` submits, `Esc` or **Cancel**
-//! closes, also while the controller checks the key (the check is then
+//! history nor shown in the timeline. `Enter` or **Save key** submits, `Esc`,
+//! **Cancel** or the `×` closes, also while the controller checks the key (the check is then
 //! dropped); meanwhile the field is read-only, and an error (a refused key,
 //! no answer in time) keeps the dialog open with the reason.
 
@@ -16,9 +17,13 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
     prelude::FluentBuilder as _, px,
 };
-use gpui_component::button::Button;
 use gpui_component::input::{Input, InputEvent, InputState};
-use gpui_component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_component::{ActiveTheme as _, h_flex};
+
+use crate::kit::card::{
+    Ink, card_body, card_button, card_close, card_column, card_footer, card_mark, card_pill,
+    card_title, glow_card,
+};
 
 /// What the dialog asks the session to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -215,7 +220,8 @@ impl LoginView {
                 self.cancel(window, cx);
                 cx.stop_propagation();
             }
-            "tab" if !self.busy => {
+            // `Cmd+Tab` and the like switch windows, not accounts.
+            "tab" if !self.busy && !switches_window(&event.keystroke.modifiers) => {
                 let next = match self.account {
                     Account::Anthropic => Account::OpenCode,
                     Account::OpenCode => Account::Anthropic,
@@ -228,9 +234,53 @@ impl LoginView {
     }
 }
 
+/// Whether `Tab` with these modifiers is the system's (or another app's)
+/// shortcut instead of the dialog's.
+fn switches_window(modifiers: &gpui::Modifiers) -> bool {
+    modifiers.platform || modifiers.control || modifiers.alt
+}
+
 impl Focusable for LoginView {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
         self.focus_handle.clone()
+    }
+}
+
+/// Width of the card, in pixels: the tour's centered card.
+const CARD_W: f32 = 440.0;
+
+impl LoginView {
+    /// The two accounts as pills; a click asks for the key of that one.
+    fn account_pills(&self, ink: &Ink, cx: &mut Context<Self>) -> impl IntoElement {
+        h_flex()
+            .gap_2()
+            .justify_center()
+            .children(Account::ALL.map(|account| {
+                let on = account == self.account;
+                card_pill(format!("{} API key", account.display_name()), on, ink)
+                    .id(account.as_str())
+                    .debug_selector(move || format!("login-tab-{account}"))
+                    .when(!self.busy, |pill| pill.cursor_pointer())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.switch_to(account, window, cx);
+                    }))
+            }))
+    }
+
+    /// **Cancel** and **Save key**.
+    fn buttons(&self, ink: &Ink, cx: &mut Context<Self>) -> impl IntoElement {
+        h_flex()
+            .w_full()
+            .gap_2()
+            .justify_center()
+            .child(
+                card_button("login-cancel", "Cancel", false, ink)
+                    .on_click(cx.listener(|this, _, window, cx| this.cancel(window, cx))),
+            )
+            .child(
+                card_button("login-save", "Save key", true, ink)
+                    .on_click(cx.listener(|this, _, _, cx| this.submit(cx))),
+            )
     }
 }
 
@@ -239,83 +289,55 @@ impl Render for LoginView {
         if !self.open {
             return div().id("login").into_any_element();
         }
-        let theme = cx.theme();
+        let ink = Ink::of(cx);
+        let danger = cx.theme().danger;
         let name = self.account.display_name();
         let status = match (&self.error, self.busy) {
             (_, true) => Some((
                 SharedString::from(format!("Checking the key with {name}… (Esc cancels)")),
-                theme.muted_foreground,
+                ink.muted,
             )),
-            (Some(error), false) => Some((SharedString::from(error.clone()), theme.danger)),
+            (Some(error), false) => Some((SharedString::from(error.clone()), danger)),
             (None, false) => None,
         };
-        let mut card = v_flex()
-            .w(px(560.))
-            .max_w_full()
-            .gap_3()
-            .p_4()
-            .bg(theme.popover)
-            .text_color(theme.popover_foreground)
-            .border_1()
-            .border_color(theme.border)
-            .rounded_md()
-            .child(h_flex().gap_3().children(Account::ALL.map(|account| {
-                let active = account == self.account;
-                div()
-                    .id(account.as_str())
-                    .debug_selector(move || format!("login-tab-{account}"))
-                    .when(!self.busy, |tab| tab.cursor_pointer())
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.switch_to(account, window, cx);
-                    }))
-                    .font_weight(if active {
-                        gpui::FontWeight::BOLD
-                    } else {
-                        gpui::FontWeight::NORMAL
-                    })
-                    .text_color(if active {
-                        theme.popover_foreground
-                    } else {
-                        theme.muted_foreground
-                    })
-                    .when(active, |tab| tab.border_b_1().border_color(theme.primary))
-                    .child(format!("{} API key", account.display_name()))
-            })))
+        let about = match self.account {
+            Account::Anthropic => {
+                "Paste your key (console.anthropic.com → API keys). It is checked with \
+                 Anthropic and stored in the system keyring, never in a file or the history."
+            }
+            Account::OpenCode => {
+                "Paste your key (opencode.ai → console, Go or Zen). Use its models as \
+                 opencode-go:<model> or opencode-zen:<model>. It is stored in the system \
+                 keyring, never in a file or the history."
+            }
+        };
+        let column = card_column()
+            .py_5()
+            .child(card_mark(">_", true, &ink))
+            .child(card_title("Connect your account", &ink))
+            .child(self.account_pills(&ink, cx))
+            .child(card_body(about, &ink))
             .child(
                 div()
-                    .text_color(theme.muted_foreground)
-                    .child(match self.account {
-                        Account::Anthropic => {
-                            "Paste your key (console.anthropic.com → API keys). It is checked with \
-                     Anthropic and stored in the system keyring, never in a file or the history."
-                        }
-                        Account::OpenCode => {
-                            "Paste your key (opencode.ai → console, Go or Zen). Use its models as \
-                     opencode-go:<model> or opencode-zen:<model>. It is stored in the system \
-                     keyring, never in a file or the history."
-                        }
-                    }),
+                    .w_full()
+                    .text_left()
+                    .child(Input::new(&self.input).disabled(self.busy)),
             )
-            .child(Input::new(&self.input).disabled(self.busy));
-        if let Some((text, color)) = status {
-            card = card.child(div().text_color(color).child(text));
-        }
-        card = card.child(
-            h_flex()
-                .gap_3()
-                .justify_between()
-                .child(div().text_color(theme.muted_foreground).child(
-                    "Enter saves · Tab or click switches account · Esc closes · /logout deletes it",
-                ))
-                .child(
-                    div().debug_selector(|| "login-cancel".to_owned()).child(
-                        Button::new("login-cancel")
-                            .small()
-                            .label("Cancel")
-                            .on_click(cx.listener(|this, _, window, cx| this.cancel(window, cx))),
-                    ),
-                ),
-        );
+            .children(
+                status.map(|(text, color)| div().w_full().text_sm().text_color(color).child(text)),
+            )
+            .child(self.buttons(&ink, cx))
+            .child(card_footer(
+                "Enter saves · Tab switches account · Esc closes",
+                &ink,
+            ));
+        let card = glow_card(div().relative().w(px(CARD_W)).max_w_full(), &ink, column)
+            .id("login-card")
+            .debug_selector(|| "login-card".to_owned())
+            .child(
+                card_close("login-close", &ink)
+                    .on_click(cx.listener(|this, _, window, cx| this.cancel(window, cx))),
+            );
         div()
             .id("login")
             .track_focus(&self.focus_handle)
@@ -324,7 +346,10 @@ impl Render for LoginView {
             .flex()
             .items_center()
             .justify_center()
-            .bg(theme.overlay)
+            .bg(ink.dim)
+            // What is behind does not see the pointer: no tooltips over
+            // the dialog.
+            .occlude()
             .child(card)
             .into_any_element()
     }

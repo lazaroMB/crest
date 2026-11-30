@@ -866,6 +866,57 @@ fn login_tabs_switch_the_account_on_click(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_login_card_saves_with_its_button_and_closes_with_its_cross(cx: &mut TestAppContext) {
+    let (h, cx) = harness(Vec::new(), cx);
+    send("/login", cx);
+    cx.run_until_parked();
+    let login = login_view(&h, cx);
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    // The card is the tour's: as wide, and inside the window.
+    let card = cx.debug_bounds("login-card").expect("the card is drawn");
+    assert_eq!(f32::from(card.size.width), 440.);
+    for part in ["login-tab-anthropic", "login-tab-opencode", "login-cancel"] {
+        let bounds = cx.debug_bounds(part).unwrap_or_else(|| panic!("{part}"));
+        assert!(card.contains(&bounds.center()), "{part} is on the card");
+    }
+
+    // Save key with an empty field asks for the key and checks nothing.
+    let save = cx.debug_bounds("login-save").expect("Save key drawn");
+    cx.simulate_click(save.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    login.read_with(cx, |l, _| {
+        assert!(l.is_open() && !l.is_busy());
+        assert!(l.error().is_some(), "an empty key is asked for");
+    });
+    assert!(h.logins.lock().unwrap().is_empty());
+
+    // With a key it submits, as Enter does.
+    login.update_in(cx, |l, window, cx| l.set_key("sk-ant-good", window, cx));
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let save = cx.debug_bounds("login-save").expect("Save key drawn");
+    cx.simulate_click(save.center(), gpui::Modifiers::none());
+    wait_until(&h, cx, "the dialog to close", |s, cx| {
+        !s.login_view().read(cx).is_open()
+    });
+    assert_eq!(*h.logins.lock().unwrap(), ["sk-ant-good"]);
+
+    // The cross closes it without a key.
+    send("/login", cx);
+    cx.run_until_parked();
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let close = cx.debug_bounds("login-close").expect("the cross is drawn");
+    cx.simulate_click(close.center(), gpui::Modifiers::none());
+    assert!(
+        !login.read_with(cx, |l, _| l.is_open()),
+        "the cross closes it"
+    );
+    assert_eq!(h.logins.lock().unwrap().len(), 1);
+}
+
+#[gpui::test]
 fn logout_reopens_and_esc_closes_the_dialog(cx: &mut TestAppContext) {
     let (h, cx) = harness(Vec::new(), cx);
     send("/logout", cx);
@@ -3366,13 +3417,38 @@ fn the_plus_menu_row_opens_the_mcp_manager(cx: &mut TestAppContext) {
         h.session
             .read_with(cx, |s, cx| s.input().read(cx).mode_menu_open())
     );
-    // `Up` wraps to the last row: MCP servers.
-    cx.simulate_keystrokes("up enter");
+    // `Up` wraps to the last row (Log out); MCP servers is the one above.
+    cx.simulate_keystrokes("up up enter");
     cx.run_until_parked();
     let view = mcp_view(&h, cx).expect("the row opens the manager");
     cx.update(|window, cx| {
         assert!(view.focus_handle(cx).contains_focused(window, cx));
     });
+}
+
+#[gpui::test]
+fn the_plus_menu_logs_out_like_the_command(cx: &mut TestAppContext) {
+    let (h, cx) = harness(Vec::new(), cx);
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let button = cx.debug_bounds("prompt-mode-button").expect("the + button");
+    cx.simulate_click(button.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    // The last row, by a click.
+    let row = cx.debug_bounds("mode-menu-7").expect("the Log out row");
+    cx.simulate_click(row.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(
+        *h.reopens.borrow(),
+        [SessionEvent::Reopen {
+            notice: Some((NoticeLevel::Info, "deleted".into()))
+        }]
+    );
+    assert!(
+        !h.session
+            .read_with(cx, |s, cx| s.input().read(cx).mode_menu_open()),
+        "the menu closed"
+    );
 }
 
 // ---- chat documents ----
